@@ -1,0 +1,75 @@
+{
+  "software-engineer": {
+    "name": "Software Engineer",
+    "summary": "General software engineering roles that test DSA, core CS, one language and the ability to ship working features.",
+    "required": ["Data Structures", "Algorithms", "OOP", "DBMS", "SQL", "Git"],
+    "preferred": ["System Design", "REST APIs", "Operating Systems", "Computer Networks", "Docker", "Linux", "Testing"],
+    "keywords": ["software engineer", "sde", "sde-1", "graduate engineer", "associate engineer"],
+    "interviewTopics": ["DSA", "DBMS", "Operating Systems", "Computer Networks", "OOP", "Projects", "Behavioural"],
+    "projectIdeas": [
+      {"title": "Campus placement tracker", "skills": ["Java", "SQL", "REST APIs", "React"], "brief": "Students log applications; placement cell sees analytics. Add auth, search and a small dashboard."},
+      {"title": "URL shortener with analytics", "skills": ["Python", "SQL", "REST APIs", "Docker"], "brief": "Create short links, track clicks, rate-limit abuse and deploy it in a container."},
+      {"title": "Library fine manager", "skills": ["Java", "OOP", "SQL", "JUnit"], "brief": "Model books, loans and fines with tests and a clear CLI or web UI."}
+    ]
+  },
+  "java-backend": {
+    "name": "Java Backend Engineer",
+    "summary": "Service-side roles focused on Java, Spring Boot, REST APIs, SQL and testable application design.",
+    "required": ["Java", "SQL", "REST APIs", "Spring Boot"],
+    "preferred": ["Git", "Hibernate", "JUnit", "Maven", "PostgreSQL", "Docker", "Microservices"],
+    "keywords": ["java developer", "backend engineer", "java backend", "spring boot developer"],
+    "interviewTopics": ["Java", "Spring Boot", "SQL", "REST", "DBMS", "OOP", "Projects"],
+    "projectIdeas": [
+      {"title": "Overdue-loan service", "skills": ["Java", "Spring Boot", "SQL", "REST APIs"], "brief": "Expose REST endpoints for loans, fines and reminders, with validation and JUnit tests."},
+      {"title": "Inventory API", "skills": ["Java", "Spring Boot", "PostgreSQL", "Docker"], "brief": "CRUD inventory with stock movements, pagination and a Docker Compose setup."}
+    ]
+  },
+  "frontend-developer": {
+    "name": "Frontend Developer",
+    "summary": "Product-facing roles focused on JavaScript, a component framework, accessibility and performance.",
+    "required": ["JavaScript", "HTML", "CSS", "React", "Git"],
+    "preferred": ["TypeScript", "REST APIs", "Tailwind CSS", "Testing", "UI/UX", "Next.js"],
+    "keywords": ["frontend", "front-end", "ui developer", "react developer"],
+    "interviewTopics": ["JavaScript", "React", "CSS", "Browser APIs", "Projects", "Accessibility"],
+    "projectIdeas": [
+      {"title": "Placement dashboard", "skills": ["React", "TypeScript", "REST APIs", "Tailwind CSS"], "brief": "Responsive dashboard with filters, charts and optimistic updates."},
+      {"title": "Accessible design system", "skills": ["React", "HTML", "CSS", "UI/UX"], "brief": "Build reusable components with keyboard navigation and documented contrast checks."}
+    ]
+  },
+  "full-stack-developer": {
+    "name": "Full Stack Developer",
+    "summary": "End-to-end product roles that combine a frontend framework, an API, a database and deployment basics.",
+    "required": ["JavaScript", "React", "Node.js", "SQL", "Git"],
+    "preferred": ["TypeScript", "REST APIs", "PostgreSQL", "Docker", "AWS", "Testing"],
+    "keywords": ["full stack", "fullstack", "mern", "product engineer"],
+    "interviewTopics": ["JavaScript", "React", "Node.js", "SQL", "REST", "System Design", "Projects"],
+    "projectIdeas": [
+      {"title": "Job application tracker", "skills": ["React", "Node.js", "SQL", "REST APIs"], "brief": "Kanban tracker with auth, file uploads and email reminders."},
+      {"title": "Expense splitter", "skills": ["React", "Node.js", "PostgreSQL", "Docker"], "brief": "Groups, balances and settlement suggestions with a clean API."}
+    ]
+  },
+  "data-analyst": {
+    "name": "Data Analyst",
+    "summary": "Analytics roles focused on SQL, spreadsheets, visualisation and communicating findings clearly.",
+    "required": ["SQL", "Excel", "Data Analysis", "Data Visualization"],
+    "preferred": ["Python", "Pandas", "Power BI", "Tableau", "Statistics", "Communication"],
+    "keywords": ["data analyst", "business analyst", "analytics", "mis executive"],
+    "interviewTopics": ["SQL", "Excel", "Statistics", "Case study", "Data cleaning", "Communication"],
+    "projectIdeas": [
+      {"title": "Placement trends dashboard", "skills": ["SQL", "Excel", "Power BI", "Data Visualization"], "brief": "Clean a public placement dataset, answer five questions and publish one dashboard."},
+      {"title": "Sales cohort analysis", "skills": ["Python", "Pandas", "SQL", "Statistics"], "brief": "Measure retention by cohort and explain the biggest drop-off."}
+    ]
+  },
+  "data-scientist": {
+    "name": "Data Scientist",
+    "summary": "Modelling roles that combine Python, statistics, machine learning and clear experiment reporting.",
+    "required": ["Python", "Statistics", "Machine Learning", "Pandas"],
+    "preferred": ["SQL", "NumPy", "Data Visualization", "Deep Learning", "Communication"],
+    "keywords": ["data scientist", "ml engineer", "machine learning", "applied scientist"],
+    "interviewTopics": ["Python", "Statistics", "Machine Learning", "SQL", "Case study", "Projects"],
+    "projectIdeas": [
+      {"title": "Churn prediction", "skills": ["Python", "Pandas", "Machine Learning", "Statistics"], "brief": "Build a baseline, compare models and report precision/recall trade-offs."},
+      {"title": "Resume screening assistant", "skills": ["Python", "Machine Learning", "SQL", "Data Visualization"], "brief": "Classify resumes by role with an explainable, leakage-free evaluation."}
+    ]
+  }
+}

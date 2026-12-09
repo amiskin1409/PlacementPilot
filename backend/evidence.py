@@ -1,14 +1,12 @@
-"""Deterministic extraction and evidence scoring for the Java backend pilot."""
+"""Deterministic extraction and evidence scoring.
+
+The original Phase 1 review keeps its strict 1 / 0.5 / 0 model. The broader
+catalogue lives in catalog.py and is shared with matching, roadmaps and jobs.
+"""
 import re
 
-SKILLS = {
-    "Java": ["java"], "Spring Boot": ["spring boot", "springboot"],
-    "REST APIs": ["rest api", "rest apis", "restful api", "restful apis", "rest endpoint", "rest endpoints"],
-    "SQL": ["sql", "structured query language"], "PostgreSQL": ["postgres", "postgresql"],
-    "Git": ["git"], "Docker": ["docker"], "JUnit": ["junit", "junit5", "junit 5"],
-    "Maven": ["maven"], "Hibernate": ["hibernate"], "Python": ["python"],
-    "JavaScript": ["javascript"], "TypeScript": ["typescript"],
-}
+from .catalog import SKILLS, distinct, mentions
+
 SECTIONS = {
     "education": ["education", "coursework", "relevant coursework", "academic qualifications"],
     "skills": ["skills", "technical skills", "technologies"],
@@ -32,25 +30,6 @@ DEMO_RESUMES = [
     "Asha Rao\nEducation\nThird-year CSE student\nProjects\nBuilt a Java lending tracker for our campus library.\nWrote SQL queries to report overdue books.\nSkills\nJava, SQL, Git",
     "Dev Shah\nEducation\nThird-year CSE student\nProjects\nDeveloped a Java inventory tool for the college store.\nWrote SQL queries to track orders by date.\nSkills\nJava, SQL, Git",
 ]
-
-
-def mentions(skill, line):
-    return any(re.search(r"(?<!\w)" + re.escape(a) + r"(?!\w)", line, re.I)
-               for a in SKILLS.get(skill, [skill]))
-
-
-def canonical(name):
-    name = name.strip()
-    return next((k for k, aliases in SKILLS.items() if name.casefold() in [k.casefold(), *aliases]), name)
-
-
-def distinct(names):
-    seen = {}
-    for name in names:
-        if name.strip():
-            value = canonical(name)
-            seen.setdefault(value.casefold(), value)
-    return list(seen.values())
 
 
 def resume_sections(raw):

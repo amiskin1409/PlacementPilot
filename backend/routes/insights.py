@@ -1,0 +1,40 @@
+"""Explainable insights for a saved analysis or the current profile."""
+import json
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from .. import match
+from ..catalog import role as role_pack
+from ..db import engine
+from ..deps import owned_analysis, student
+
+router = APIRouter(prefix="/api", tags=["insights"])
+
+
+@router.get("/analyses/{analysis_id}/insights")
+def analysis_insights(analysis_id: str, role: str | None = None, u=Depends(student)):
+    with engine.connect() as db:
+        snapshot, _ = owned_analysis(db, analysis_id, u["id"])
+    pack = role_pack(role) if role else None
+    return match.insights(snapshot, pack)
+
+
+@router.get("/profile/insights")
+def profile_insights(role: str = "software-engineer", u=Depends(student)):
+    profile = json.loads(u["profile"])
+    if not profile:
+        raise HTTPException(422, "Save the master résumé first.")
+    pack = role_pack(role)
+    if not pack:
+        raise HTTPException(404, "Unknown role.")
+    snapshot = match.profile_snapshot(profile)
+    snapshot["target"] = {"required": pack["required"], "preferred": pack["preferred"]}
+    return match.insights(snapshot, pack)
+
+
+@router.get("/profile/recommend-role")
+def recommend_role(u=Depends(student)):
+    profile = json.loads(u["profile"])
+    if not profile:
+        raise HTTPException(422, "Save the master résumé first.")
+    return {"recommendation": match.recommend_role(profile)}

@@ -1,0 +1,140 @@
+{
+  "Java": [
+    {"title": "Java Tutorials", "platform": "Oracle / dev.java", "url": "https://dev.java/learn/", "type": "docs", "hours": 12},
+    {"title": "Java Programming", "platform": "freeCodeCamp", "url": "https://www.freecodecamp.org/learn/", "type": "course", "hours": 8}
+  ],
+  "Spring Boot": [
+    {"title": "Spring Boot Guides", "platform": "Spring", "url": "https://spring.io/guides", "type": "docs", "hours": 10},
+    {"title": "Spring Boot Tutorials", "platform": "Baeldung", "url": "https://www.baeldung.com/spring-boot", "type": "article", "hours": 6}
+  ],
+  "REST APIs": [
+    {"title": "REST API Tutorial", "platform": "restfulapi.net", "url": "https://restfulapi.net/", "type": "article", "hours": 4},
+    {"title": "API Fundamentals", "platform": "Postman Learning Center", "url": "https://learning.postman.com/docs/introduction/overview/", "type": "docs", "hours": 3}
+  ],
+  "SQL": [
+    {"title": "SQLBolt", "platform": "SQLBolt", "url": "https://sqlbolt.com/", "type": "interactive", "hours": 6},
+    {"title": "SQL Tutorial", "platform": "Mode Analytics", "url": "https://mode.com/sql-tutorial/", "type": "article", "hours": 8}
+  ],
+  "PostgreSQL": [
+    {"title": "PostgreSQL Tutorial", "platform": "PostgreSQL", "url": "https://www.postgresql.org/docs/current/tutorial.html", "type": "docs", "hours": 8},
+    {"title": "PostgreSQL Exercises", "platform": "PGExercises", "url": "https://pgexercises.com/", "type": "interactive", "hours": 5}
+  ],
+  "Data Structures": [
+    {"title": "NeetCode Roadmap", "platform": "NeetCode", "url": "https://neetcode.io/roadmap", "type": "interactive", "hours": 30},
+    {"title": "Striver A2Z DSA Sheet", "platform": "takeUforward", "url": "https://takeuforward.org/strivers-a2z-dsa-course/strivers-a2z-dsa-course-sheet-2/", "type": "sheet", "hours": 60}
+  ],
+  "Algorithms": [
+    {"title": "Algorithms, Part I", "platform": "Coursera", "url": "https://www.coursera.org/learn/algorithms-part1", "type": "course", "hours": 24},
+    {"title": "LeetCode Patterns", "platform": "NeetCode", "url": "https://neetcode.io/practice", "type": "interactive", "hours": 40}
+  ],
+  "OOP": [
+    {"title": "OOP Concepts", "platform": "GeeksforGeeks", "url": "https://www.geeksforgeeks.org/object-oriented-programming-oops-concept-in-java/", "type": "article", "hours": 5},
+    {"title": "Design Patterns", "platform": "Refactoring Guru", "url": "https://refactoring.guru/design-patterns", "type": "article", "hours": 8}
+  ],
+  "DBMS": [
+    {"title": "DBMS Tutorial", "platform": "GeeksforGeeks", "url": "https://www.geeksforgeeks.org/dbms/", "type": "article", "hours": 10},
+    {"title": "Intro to Databases", "platform": "CMU 15-445", "url": "https://15445.courses.cs.cmu.edu/", "type": "course", "hours": 20}
+  ],
+  "Operating Systems": [
+    {"title": "Operating Systems Tutorial", "platform": "GeeksforGeeks", "url": "https://www.geeksforgeeks.org/operating-systems/", "type": "article", "hours": 10},
+    {"title": "Operating Systems: Three Easy Pieces", "platform": "OSTEP", "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/", "type": "book", "hours": 20}
+  ],
+  "Computer Networks": [
+    {"title": "Computer Networks Tutorial", "platform": "GeeksforGeeks", "url": "https://www.geeksforgeeks.org/computer-network-tutorials/", "type": "article", "hours": 10},
+    {"title": "Computer Networking", "platform": "Coursera", "url": "https://www.coursera.org/learn/computer-networking", "type": "course", "hours": 18}
+  ],
+  "System Design": [
+    {"title": "System Design Primer", "platform": "GitHub", "url": "https://github.com/donnemartin/system-design-primer", "type": "book", "hours": 20},
+    {"title": "System Design Basics", "platform": "ByteByteGo", "url": "https://bytebytego.com/", "type": "article", "hours": 12}
+  ],
+  "Git": [
+    {"title": "Pro Git", "platform": "git-scm", "url": "https://git-scm.com/book/en/v2", "type": "book", "hours": 5},
+    {"title": "GitHub Skills", "platform": "GitHub", "url": "https://skills.github.com/", "type": "interactive", "hours": 4}
+  ],
+  "Docker": [
+    {"title": "Docker Get Started", "platform": "Docker", "url": "https://docs.docker.com/get-started/", "type": "docs", "hours": 6},
+    {"title": "Play with Docker", "platform": "Docker", "url": "https://labs.play-with-docker.com/", "type": "interactive", "hours": 3}
+  ],
+  "Linux": [
+    {"title": "Linux Journey", "platform": "Linux Journey", "url": "https://linuxjourney.com/", "type": "interactive", "hours": 6},
+    {"title": "Bandit", "platform": "OverTheWire", "url": "https://overthewire.org/wargames/bandit/", "type": "interactive", "hours": 8}
+  ],
+  "React": [
+    {"title": "Learn React", "platform": "react.dev", "url": "https://react.dev/learn", "type": "docs", "hours": 12},
+    {"title": "React Course", "platform": "Scrimba", "url": "https://scrimba.com/learn/learnreact", "type": "course", "hours": 10}
+  ],
+  "JavaScript": [
+    {"title": "The Modern JavaScript Tutorial", "platform": "javascript.info", "url": "https://javascript.info/", "type": "book", "hours": 20},
+    {"title": "MDN JavaScript Guide", "platform": "MDN", "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide", "type": "docs", "hours": 10}
+  ],
+  "TypeScript": [
+    {"title": "TypeScript Handbook", "platform": "TypeScript", "url": "https://www.typescriptlang.org/docs/handbook/intro.html", "type": "docs", "hours": 10},
+    {"title": "Total TypeScript Beginners", "platform": "Total TypeScript", "url": "https://www.totaltypescript.com/tutorials/beginners-typescript", "type": "course", "hours": 8}
+  ],
+  "Node.js": [
+    {"title": "Node.js Learn", "platform": "Node.js", "url": "https://nodejs.org/en/learn", "type": "docs", "hours": 8},
+    {"title": "Node.js Tutorial", "platform": "GeeksforGeeks", "url": "https://www.geeksforgeeks.org/nodejs/", "type": "article", "hours": 6}
+  ],
+  "Python": [
+    {"title": "Python Tutorial", "platform": "Python", "url": "https://docs.python.org/3/tutorial/", "type": "docs", "hours": 10},
+    {"title": "Automate the Boring Stuff", "platform": "Automate the Boring Stuff", "url": "https://automatetheboringstuff.com/", "type": "book", "hours": 15}
+  ],
+  "Machine Learning": [
+    {"title": "Machine Learning Specialization", "platform": "Coursera", "url": "https://www.coursera.org/specializations/machine-learning-introduction", "type": "course", "hours": 40},
+    {"title": "scikit-learn User Guide", "platform": "scikit-learn", "url": "https://scikit-learn.org/stable/user_guide.html", "type": "docs", "hours": 12}
+  ],
+  "Pandas": [
+    {"title": "Pandas User Guide", "platform": "pandas.pydata.org", "url": "https://pandas.pydata.org/docs/user_guide/index.html", "type": "docs", "hours": 10},
+    {"title": "Pandas", "platform": "Kaggle Learn", "url": "https://www.kaggle.com/learn/pandas", "type": "interactive", "hours": 5}
+  ],
+  "Power BI": [
+    {"title": "Power BI Learning Paths", "platform": "Microsoft Learn", "url": "https://learn.microsoft.com/en-us/training/powerplatform/power-bi", "type": "course", "hours": 12}
+  ],
+  "Tableau": [
+    {"title": "Tableau Free Training", "platform": "Tableau", "url": "https://www.tableau.com/learn/training", "type": "course", "hours": 10}
+  ],
+  "Excel": [
+    {"title": "Excel Easy", "platform": "Excel Easy", "url": "https://www.excel-easy.com/", "type": "interactive", "hours": 8}
+  ],
+  "Testing": [
+    {"title": "Unit Testing", "platform": "GeeksforGeeks", "url": "https://www.geeksforgeeks.org/unit-testing-software-testing/", "type": "article", "hours": 5},
+    {"title": "Pytest Documentation", "platform": "pytest", "url": "https://docs.pytest.org/en/stable/", "type": "docs", "hours": 6}
+  ],
+  "Microservices": [
+    {"title": "Microservices", "platform": "microservices.io", "url": "https://microservices.io/", "type": "article", "hours": 10},
+    {"title": "Microservices with Spring", "platform": "Baeldung", "url": "https://www.baeldung.com/spring-microservices", "type": "article", "hours": 8}
+  ],
+  "Communication": [
+    {"title": "Technical Communication", "platform": "Google", "url": "https://developers.google.com/tech-writing", "type": "course", "hours": 5}
+  ],
+  "Problem Solving": [
+    {"title": "Problem Solving Patterns", "platform": "NeetCode", "url": "https://neetcode.io/roadmap", "type": "interactive", "hours": 20}
+  ],
+  "Data Analysis": [
+    {"title": "Data Analysis with Python", "platform": "freeCodeCamp", "url": "https://www.freecodecamp.org/learn/data-analysis-with-python/", "type": "course", "hours": 20}
+  ],
+  "Data Visualization": [
+    {"title": "Data Visualization", "platform": "Kaggle Learn", "url": "https://www.kaggle.com/learn/data-visualization", "type": "interactive", "hours": 6}
+  ],
+  "Statistics": [
+    {"title": "Statistics and Probability", "platform": "Khan Academy", "url": "https://www.khanacademy.org/math/statistics-probability", "type": "course", "hours": 15}
+  ],
+  "AWS": [
+    {"title": "AWS Skill Builder", "platform": "AWS", "url": "https://skillbuilder.aws/", "type": "course", "hours": 15}
+  ],
+  "CI/CD": [
+    {"title": "GitHub Actions Documentation", "platform": "GitHub", "url": "https://docs.github.com/en/actions", "type": "docs", "hours": 6}
+  ],
+  "JUnit": [
+    {"title": "JUnit 5 User Guide", "platform": "JUnit", "url": "https://junit.org/junit5/docs/current/user-guide/", "type": "docs", "hours": 5}
+  ],
+  "Hibernate": [
+    {"title": "Hibernate User Guide", "platform": "Hibernate", "url": "https://docs.jboss.org/hibernate/orm/current/userguide/html_single/Hibernate_User_Guide.html", "type": "docs", "hours": 8}
+  ],
+  "Competitive Programming": [
+    {"title": "CP Handbook", "platform": "Codeforces", "url": "https://codeforces.com/edu/courses", "type": "book", "hours": 30}
+  ],
+  "Open Source": [
+    {"title": "First Contributions", "platform": "GitHub", "url": "https://github.com/firstcontributions/first-contributions", "type": "interactive", "hours": 3}
+  ]
+}

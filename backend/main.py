@@ -1,4 +1,3 @@
-import hashlib
 import io
 import json
 import os
@@ -16,11 +15,19 @@ from pypdf import PdfReader
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.pagesizes import A4
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
-from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from .db import engine
+from .deps import digest, password_hash, query, student
 from . import evidence as ev
+from .routes import ai as ai_routes
+from .routes import catalog as catalog_routes
+from .routes import dashboard as dashboard_routes
+from .routes import insights as insights_routes
+from .routes import interview as interview_routes
+from .routes import jobs as jobs_routes
+from .routes import practice as practice_routes
+from .routes import roadmap as roadmap_routes
 
 app = FastAPI(title="PlacementPilot")
 
@@ -34,30 +41,9 @@ async def protect(request: Request, call_next):
     return response
 
 
-def query(db, sql, **params):
-    return db.execute(text(sql), params)
-
-
-def digest(value):
-    return hashlib.sha256(value.encode()).hexdigest()
-
-
-def student(pp_session: str = Cookie(default="")):
-    with engine.connect() as db:
-        row = query(db, "SELECT students.* FROM students JOIN sessions ON sessions.student=students.id WHERE token=:token AND expires>:now",
-                    token=digest(pp_session), now=int(time.time())).mappings().first()
-    if not row:
-        raise HTTPException(401, "Please sign in.")
-    return dict(row)
-
-
 class Credentials(BaseModel):
     email: str = Field(min_length=3, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
     password: str = Field(min_length=10, max_length=128)
-
-
-def password_hash(value, salt):
-    return hashlib.scrypt(value.encode(), salt=salt, n=16384, r=8, p=1).hex()
 
 
 @app.post("/api/auth/{action}")
@@ -248,3 +234,21 @@ def pdf(id: str, u=Depends(student)):
     SimpleDocTemplate(stream, pagesize=A4, title=s["title"]).build(flow)
     return Response(stream.getvalue(), media_type="application/pdf",
                     headers={"Content-Disposition": 'attachment; filename="tailored-resume.pdf"'})
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True, "app": "PlacementPilot"}
+
+
+for module in (
+    catalog_routes,
+    insights_routes,
+    roadmap_routes,
+    practice_routes,
+    jobs_routes,
+    interview_routes,
+    dashboard_routes,
+    ai_routes,
+):
+    app.include_router(module.router)

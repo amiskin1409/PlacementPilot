@@ -1,0 +1,170 @@
+"""One endpoint that powers the student readiness dashboard."""
+import json
+import re
+
+from fastapi import APIRouter, Depends
+
+from .. import match
+from ..catalog import role as role_pack
+from ..db import engine
+from ..deps import query, student
+from ..roadmap import progress as roadmap_progress
+from .jobs import JOBS, decorate, saved_ids
+
+router = APIRouter(prefix="/api", tags=["dashboard"])
+
+STATUSES = ["saved", "applied", "oa", "interview", "offer", "rejected"]
+
+
+def completeness(profile: dict) -> dict:
+    sections = profile.get("sections", {}) or {}
+    raw = profile.get("raw", "") or ""
+    projects = sections.get("projects", []) or []
+    checks = [
+        {"label": "Master résumé saved", "pass": bool(raw.strip())},
+        {"label": "Education section", "pass": bool(sections.get("education"))},
+        {"label": "Skills section", "pass": bool(sections.get("skills"))},
+        {"label": "Projects or experience", "pass": bool(projects or sections.get("experience"))},
+        {"label": "Portfolio or code link", "pass": bool(re.search(r"github|gitlab|linkedin|portfolio", raw, re.I))},
+        {"label": "Two concrete projects", "pass": sum(1 for line in projects if len(line.split()) >= 5) >= 2},
+    ]
+    passed = sum(1 for check in checks if check["pass"])
+    return {"percent": round(100 * passed / len(checks)), "checks": checks}
+
+
+def band(score: float) -> str:
+    if score >= 80:
+        return "Interview ready"
+    if score >= 60:
+        return "Almost there"
+    if score >= 35:
+        return "Building momentum"
+    return "Getting started"
+
+
+@router.get("/dashboard")
+def dashboard(u=Depends(student)):
+    profile = json.loads(u["profile"])
+    snapshot = match.profile_snapshot(profile)
+    profile_check = completeness(profile)
+
+    with engine.connect() as db:
+        analyses_rows = query(
+            db,
+            "SELECT id,title,snapshot FROM analyses WHERE student=:owner",
+            owner=u["id"],
+        ).mappings().all()
+        attempt_rows = query(
+            db,
+            "SELECT score,total FROM attempts WHERE student=:owner AND status='submitted'",
+            owner=u["id"],
+        ).mappings().all()
+        roadmap_row = query(
+            db,
+            "SELECT plan FROM roadmaps WHERE student=:owner ORDER BY created DESC",
+            owner=u["id"],
+        ).mappings().first()
+        app_rows = query(
+            db,
+            "SELECT status,COUNT(*) AS n FROM applications WHERE student=:owner GROUP BY status",
+            owner=u["id"],
+        ).mappings().all()
+        interview_rows = query(
+            db,
+            "SELECT status,COUNT(*) AS n FROM interview_sessions WHERE student=:owner GROUP BY status",
+            owner=u["id"],
+        ).mappings().all()
+        saved = saved_ids(db, u["id"])
+
+    analyses = []
+    for row in analyses_rows:
+        try:
+            snapshot_row = json.loads(row["snapshot"])
+            insight = match.insights(snapshot_row)
+        except Exception:
+            continue
+        analyses.append(
+            {
+                "id": row["id"],
+                "title": row["title"],
+                "role_fit": insight["role_fit"],
+                "required_score": insight["required_score"],
+                "preferred_score": insight["preferred_score"],
+                "ats_score": insight["ats"]["score"],
+                "gaps": [gap["skill"] for gap in insight["gaps"][:4]],
+                "next_actions": insight["next_actions"][:3],
+            }
+        )
+    analyses.sort(key=lambda item: item["role_fit"], reverse=True)
+
+    recommendation = match.recommend_role(profile) if profile else None
+    recommended_pack = role_pack(recommendation["id"]) if recommendation else None
+    profile_fit = (
+        match.role_fit(profile, recommended_pack["id"])["role_fit"] if profile and recommended_pack else 0
+    )
+
+    best_attempt = max(
+        (round(100 * (row["score"] or 0) / row["total"], 1) for row in attempt_rows if row["total"]),
+        default=0,
+    )
+    counts = {status: 0 for status in STATUSES}
+    for row in app_rows:
+        counts[row["status"]] = row["n"]
+    total_apps = sum(counts.values())
+    interview_counts = {"planned": 0, "completed": 0, "cancelled": 0}
+    for row in interview_rows:
+        interview_counts[row["status"]] = row["n"]
+
+    plan = json.loads(roadmap_row["plan"]) if roadmap_row else None
+    plan_progress = roadmap_progress(plan) if plan else {"done": 0, "total": 0, "percent": 0}
+    match_score = analyses[0]["role_fit"] if analyses else profile_fit
+
+    parts = [
+        {"label": "Profile", "score": profile_check["percent"], "weight": 20},
+        {"label": "Role match", "score": match_score, "weight": 30},
+        {"label": "Mock tests", "score": best_attempt, "weight": 20},
+        {"label": "Roadmap", "score": plan_progress["percent"], "weight": 15},
+        {"label": "Applications", "score": min(100, total_apps * 25), "weight": 10},
+        {"label": "Live interview", "score": min(100, interview_counts["completed"] * 50), "weight": 5},
+    ]
+    readiness = round(sum(part["score"] * part["weight"] for part in parts) / 100, 1)
+
+    jobs = [decorate(job, profile, saved) for job in JOBS.values()]
+    jobs.sort(key=lambda item: item["match"]["fit"], reverse=True)
+
+    actions = []
+    if profile_check["percent"] < 100:
+        failing = [check["label"] for check in profile_check["checks"] if not check["pass"]]
+        actions.append("Finish your profile: " + ", ".join(failing[:3]) + ".")
+    if not analyses:
+        target = recommended_pack["name"] if recommended_pack else "a target role"
+        actions.append(f"Create a tailored analysis for {target}.")
+    elif analyses[0]["gaps"]:
+        actions.append("Close the biggest gaps: " + ", ".join(analyses[0]["gaps"][:3]) + ".")
+    if best_attempt == 0:
+        actions.append("Take your first timed mock test.")
+    if not plan:
+        actions.append("Generate a study roadmap from your latest analysis.")
+    if total_apps == 0:
+        actions.append("Save and track your first matched job.")
+    if interview_counts["completed"] == 0:
+        actions.append("Book one live mock interview on incruit.online.")
+    if not actions:
+        actions.append("Keep practising: one timed test and one mock interview this week.")
+
+    return {
+        "readiness": {"score": readiness, "band": band(readiness), "parts": parts},
+        "profile": profile_check,
+        "recommended_role": recommendation,
+        "analyses": analyses[:5],
+        "practice": {"best": best_attempt, "attempts": len(attempt_rows)},
+        "roadmap": {
+            "progress": plan_progress,
+            "summary": plan.get("summary") if plan else None,
+            "role_name": plan.get("role_name") if plan else None,
+        },
+        "applications": {"counts": counts, "total": total_apps},
+        "interview": interview_counts,
+        "jobs": jobs[:3],
+        "next_actions": actions[:5],
+    }

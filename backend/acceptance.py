@@ -59,7 +59,7 @@ def run():
             assert not s["proposals"]
         assert check(client.get("/api/workspace"))["profile"]["raw"]==s["original"]
     assert check(a.get("/api/workspace"))["profile"]==master
-    empty=parse_target("Communication and collaboration")
+    empty=parse_target("We value curiosity and ownership.")
     s=check(a.post("/api/analyses", json=dict(raw="Communication and collaboration",title="Reviewed notice",kind="Placement notice",target=empty)))
     assert s["report"]["required_score"] is None
     assert evaluate("Java",dict(sections={"projects":["Built a Spring Boot tool for my library."]},decisions={}))["points"]==0
