@@ -1,0 +1,321 @@
+export type Fields = Record<string, string[]>
+
+export type Profile = { raw: string; sections: Fields }
+
+export type Workspace = {
+  email: string
+  profile: Partial<Profile>
+  items: { id: string; title: string }[]
+  role: string
+  sample: string
+}
+
+export type Role = {
+  id: string
+  name: string
+  summary: string
+  required: string[]
+  preferred: string[]
+  keywords: string[]
+  interviewTopics: string[]
+  projectIdeas: { title: string; skills: string[]; brief: string }[]
+}
+
+export type EvidenceRow = {
+  skill: string
+  points: number
+  excerpt: string
+  source: string
+  why: string
+  decision: { kind?: string; detail?: string }
+}
+
+export type Report = {
+  required: EvidenceRow[]
+  preferred: EvidenceRow[]
+  required_score: number | null
+  preferred_score: number | null
+}
+
+export type Proposal = { key: string; label: string; before: string; after: string }
+
+export type Analysis = {
+  id: string
+  title: string
+  kind: string
+  revision: number
+  target: Fields
+  sections: Fields
+  original: string
+  notice: string
+  approved: string[]
+  report: Report
+  proposals: Proposal[]
+}
+
+export type InsightRow = {
+  skill: string
+  category: string
+  exact: number
+  related: number
+  related_via: string | null
+  credit: number
+  strength: 'strong' | 'demonstrated' | 'claimed' | 'related' | 'missing'
+  excerpt: string
+  source: string
+  why: string
+  decision: { kind?: string; detail?: string }
+}
+
+export type ATSCheck = { key: string; label: string; pass: boolean; detail: string; weight: number }
+export type ATS = { score: number; checks: ATSCheck[] }
+
+export type Insights = {
+  role_fit: number
+  required_score: number | null
+  preferred_score: number | null
+  exact_required_score: number | null
+  evidence_score: number
+  project_score: number
+  ats: ATS
+  rows: InsightRow[]
+  required: string[]
+  preferred: string[]
+  strengths: InsightRow[]
+  gaps: InsightRow[]
+  next_actions: string[]
+}
+
+export type Resource = { title: string; platform: string; url: string; type: string; hours: number }
+
+export type RoadmapStep = {
+  id: string
+  skill: string
+  category: string
+  priority: 'required' | 'preferred'
+  reason: string
+  estimated_hours: number
+  week: number
+  resources: Resource[]
+  project: { title: string; brief: string }
+  checkpoint: string
+  status: 'todo' | 'doing' | 'done'
+}
+
+export type Plan = {
+  id: string
+  analysis: string
+  revision: number
+  created: number
+  progress: { done: number; total: number; percent: number }
+  role: string
+  role_name: string
+  hours_per_week: number
+  target_date: string | null
+  total_hours: number
+  weeks: number
+  available_weeks: number | null
+  on_track: boolean
+  steps: RoadmapStep[]
+  summary: string
+  advice: string[]
+}
+
+export type Question = {
+  id: string
+  section: string
+  topic: string
+  difficulty: string
+  question: string
+  options: string[]
+  code?: string
+}
+
+export type Attempt = {
+  id: string
+  role: string
+  sections: string[]
+  questions: Question[]
+  total: number
+  started: number
+  deadline: number
+  duration_min?: number
+  server_time: number
+  remaining?: number
+  status: string
+}
+
+export type AttemptSummary = {
+  id: string
+  role: string
+  sections: string[]
+  score: number | null
+  total: number
+  status: string
+  started: number
+  submitted: number | null
+  percent: number
+}
+
+export type TopicStats = { correct: number; total: number; percent: number }
+
+export type AttemptResult = {
+  id: string
+  role: string
+  sections: string[]
+  score: number
+  total: number
+  percent: number
+  correct: number
+  wrong: number
+  unanswered: number
+  per_section: Record<string, TopicStats>
+  per_topic: Record<string, TopicStats>
+  review: (Question & { chosen: number | null; correct: number; is_correct: boolean; explanation: string })[]
+  late: boolean
+  started: number
+  submitted: number
+  duration_used: number
+  status: string
+}
+
+export type JobMatch = {
+  fit: number
+  matched: string[]
+  partial: string[]
+  missing: string[]
+  rows: InsightRow[]
+  reasons: string[]
+}
+
+export type Job = {
+  id: string
+  company: string
+  role: string
+  role_id: string
+  location: string
+  mode: string
+  experience: string
+  salary: string
+  posted: string
+  skills: string[]
+  description: string
+  apply_url: string
+  source: string
+  saved: boolean
+  match: JobMatch
+}
+
+export type JobFilters = {
+  roles: [string, string][]
+  locations: string[]
+  modes: string[]
+  experience: string[]
+}
+
+export type JobsResponse = { total: number; jobs: Job[]; filters: JobFilters }
+
+export type Application = {
+  id: string
+  student?: string
+  job: string
+  company: string
+  role: string
+  location: string | null
+  status: string
+  applied: number | null
+  updated: number
+  notes: string
+  apply_url: string | null
+  skills: string[]
+}
+
+export type Tracker = { items: Application[]; counts: Record<string, number>; statuses: string[] }
+
+export type InterviewSession = {
+  id: string
+  student?: string
+  role: string
+  scheduled: string | null
+  interviewer: string
+  status: 'planned' | 'completed' | 'cancelled'
+  rating: number | null
+  notes: string
+  created: number
+}
+
+export type Interview = {
+  role: string
+  role_name: string
+  platform: string
+  platform_note: string
+  checklist: string[]
+  prep_questions: string[]
+  topics: string[]
+  gaps: string[]
+  sessions: InterviewSession[]
+}
+
+export type Dashboard = {
+  readiness: { score: number; band: string; parts: { label: string; score: number; weight: number }[] }
+  profile: { percent: number; checks: { label: string; pass: boolean }[] }
+  recommended_role: { id: string; name: string; fit: number } | null
+  analyses: {
+    id: string
+    title: string
+    role_fit: number
+    required_score: number | null
+    preferred_score: number | null
+    ats_score: number
+    gaps: string[]
+    next_actions: string[]
+  }[]
+  practice: { best: number; attempts: number }
+  roadmap: { progress: { done: number; total: number; percent: number }; summary: string | null; role_name: string | null }
+  applications: { counts: Record<string, number>; total: number }
+  interview: { planned: number; completed: number; cancelled: number }
+  jobs: Job[]
+  next_actions: string[]
+}
+
+export type AIStatus = { enabled: boolean; provider: string; model: string }
+export type AIPolish = { provider: string; suggestions: { before: string; after: string; note: string; changed: boolean }[] }
+
+export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const multipart = body instanceof FormData
+  const response = await fetch('/api/' + path, {
+    method,
+    headers: body && !multipart ? { 'Content-Type': 'application/json' } : {},
+    body: multipart ? body : body ? JSON.stringify(body) : undefined,
+  })
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}))
+    throw new Error(typeof payload.detail === 'string' ? payload.detail : 'Something went wrong. Try again.')
+  }
+  return response.json() as Promise<T>
+}
+
+export function when(seconds: number | null): string {
+  if (!seconds) return '—'
+  return new Date(seconds * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+export function clock(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds))
+  return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`
+}
+
+export function scoreTone(score: number): string {
+  if (score >= 75) return 'good'
+  if (score >= 50) return 'mid'
+  return 'low'
+}
+
+export const STATUS_LABELS: Record<string, string> = {
+  saved: 'Saved',
+  applied: 'Applied',
+  oa: 'Online assessment',
+  interview: 'Interview',
+  offer: 'Offer',
+  rejected: 'Rejected',
+}

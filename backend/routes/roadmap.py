@@ -115,11 +115,19 @@ def update_step(roadmap_id: str, body: StepUpdate, u=Depends(student)):
 
 
 @router.get("/roadmaps")
-def list_plans(u=Depends(student)):
+def list_plans(analysis: str | None = None, u=Depends(student)):
     with engine.connect() as db:
-        rows = query(
-            db,
-            "SELECT * FROM roadmaps WHERE student=:owner ORDER BY created DESC",
-            owner=u["id"],
-        ).mappings().all()
+        if analysis:
+            rows = query(
+                db,
+                "SELECT * FROM roadmaps WHERE student=:owner AND analysis=:analysis ORDER BY created DESC",
+                owner=u["id"],
+                analysis=analysis,
+            ).mappings().all()
+        else:
+            rows = query(
+                db,
+                "SELECT * FROM roadmaps WHERE student=:owner ORDER BY created DESC",
+                owner=u["id"],
+            ).mappings().all()
     return [present(row) for row in rows]

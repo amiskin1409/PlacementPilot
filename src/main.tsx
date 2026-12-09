@@ -1,72 +1,292 @@
-import React, {useEffect, useState} from 'react'
-import {createRoot} from 'react-dom/client'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { createRoot } from 'react-dom/client'
+import type { Role, Workspace } from './api'
+import { api } from './api'
 import './style.css'
+import AnalysisPage from './pages/Analysis'
+import DashboardPage from './pages/Dashboard'
+import InterviewPage from './pages/Interview'
+import JobsPage from './pages/Jobs'
+import PracticePage from './pages/Practice'
+import ProfilePage from './pages/Profile'
+import RoadmapPage from './pages/Roadmap'
+import TargetsPage from './pages/Targets'
+import TrackerPage from './pages/Tracker'
 
-type Fields = Record<string,string[]>
-type Profile = {raw:string,sections:Fields}
-type Workspace = {email:string,profile:Partial<Profile>,items:{id:string,title:string}[],role:string,sample:string}
-type Row = {skill:string,points:number,excerpt:string,source:string,why:string,decision:{kind?:string,detail?:string}}
-type Analysis = {id:string,title:string,kind:string,revision:number,target:Fields,notice:string,approved:string[],report:{required:Row[],preferred:Row[],required_score:number|null,preferred_score:number|null},proposals:{key:string,label:string,before:string,after:string}[]}
+type Page = 'Dashboard' | 'Profile' | 'Targets' | 'Analysis' | 'Roadmap' | 'Practice' | 'Interview' | 'Jobs' | 'Tracker'
 
-async function api(path:string, method='GET', body?:unknown){
-  const multipart=body instanceof FormData
-  const res=await fetch('/api/'+path,{method,headers:body&&!multipart?{'Content-Type':'application/json'}:{},body:multipart?body:body?JSON.stringify(body):undefined})
-  if(!res.ok){
-    const msg=await res.json().catch(()=>({}))
-    throw new Error(typeof msg.detail==='string'?msg.detail:'Check the form fields and try again.')
+const PAGES: Page[] = ['Dashboard', 'Profile', 'Targets', 'Analysis', 'Roadmap', 'Practice', 'Interview', 'Jobs', 'Tracker']
+
+const NAV: { group: string; items: { page: Page; label: string; icon: string }[] }[] = [
+  { group: 'Overview', items: [{ page: 'Dashboard', label: 'Dashboard', icon: '◈' }] },
+  {
+    group: 'Prepare',
+    items: [
+      { page: 'Profile', label: 'Master résumé', icon: '▤' },
+      { page: 'Targets', label: 'Targets', icon: '◎' },
+      { page: 'Analysis', label: 'Analysis', icon: '◍' },
+      { page: 'Roadmap', label: 'Roadmap', icon: '⌁' },
+    ],
+  },
+  {
+    group: 'Practise',
+    items: [
+      { page: 'Practice', label: 'Mock tests', icon: '⏱' },
+      { page: 'Interview', label: 'Live interview', icon: '◉' },
+    ],
+  },
+  {
+    group: 'Apply',
+    items: [
+      { page: 'Jobs', label: 'Matched jobs', icon: '▦' },
+      { page: 'Tracker', label: 'Tracker', icon: '☷' },
+    ],
+  },
+]
+
+function Brand() {
+  return <div className="brand"><span aria-hidden="true">↗</span> PlacementPilot</div>
+}
+
+function Auth({ onReady }: { onReady: (workspace: Workspace) => void }) {
+  const [register, setRegister] = useState(false)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await api('auth/' + (register ? 'register' : 'login'), 'POST', { email, password })
+      onReady(await api<Workspace>('workspace'))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not sign in.')
+    } finally {
+      setBusy(false)
+    }
   }
-  return res.json()
+
+  return (
+    <div className="auth">
+      <section className="auth-intro">
+        <Brand />
+        <div>
+          <p className="eyebrow">PLACEMENT READINESS</p>
+          <h1>Stop sending<br />the same résumé.</h1>
+          <p>Analyse the role, prove the gaps, practise under a timer and walk into the interview with a plan.</p>
+          <ul className="auth-points">
+            <li>Explainable résumé–role matching</li>
+            <li>Roadmap with free resources and mini projects</li>
+            <li>Timed aptitude, technical and debugging tests</li>
+            <li>Matched jobs and a live mock-interview partner</li>
+          </ul>
+        </div>
+        <small>Local demo · your résumé stays on this machine.</small>
+      </section>
+      <form className="auth-form" onSubmit={submit}>
+        <p className="eyebrow">STUDENT WORKSPACE</p>
+        <h2>{register ? 'Create your account' : 'Welcome back'}</h2>
+        <label><span>Email</span><input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+        <label><span>Password</span><input type="password" minLength={10} maxLength={128} required autoComplete={register ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+        {register && <small>Use at least 10 characters.</small>}
+        {error && <p className="error" role="alert">{error}</p>}
+        <button disabled={busy}>{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</button>
+        <button type="button" className="quiet" onClick={() => { setRegister(!register); setError('') }}>
+          {register ? 'Use an existing account' : 'Create an account'}
+        </button>
+        <p className="fine-print">Demo accounts: asha@demo.local / dev@demo.local · DemoPlacement123!</p>
+      </form>
+    </div>
+  )
 }
-function Editor({fields,onChange}:{fields:Fields,onChange:(v:Fields)=>void}){
-  return <div className="fields">{Object.entries(fields).map(([key,lines])=><label key={key}>{key}<textarea value={lines.join('\n')} onChange={e=>onChange({...fields,[key]:e.target.value.split('\n')})}/></label>)}</div>
+
+function App() {
+  const [workspace, setWorkspace] = useState<Workspace | null>(null)
+  const [roles, setRoles] = useState<Role[]>([])
+  const [roleId, setRoleId] = useState(() => localStorage.getItem('pp_role') ?? 'software-engineer')
+  const [page, setPage] = useState<Page>('Dashboard')
+  const [analysisId, setAnalysisId] = useState<string | null>(() => localStorage.getItem('pp_analysis'))
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [refresh, setRefresh] = useState(0)
+  const [menu, setMenu] = useState(false)
+
+  const bump = useCallback(() => setRefresh((value) => value + 1), [])
+
+  const loadRoles = useCallback(async () => {
+    const list = await api<Role[]>('roles')
+    setRoles(list)
+    if (!list.some((role) => role.id === roleId) && list[0]) setRoleId(list[0].id)
+  }, [roleId])
+
+  function init(next: Workspace) {
+    setWorkspace(next)
+    setPage(next.profile.raw ? 'Dashboard' : 'Profile')
+    if (analysisId && !next.items.some((item) => item.id === analysisId)) {
+      setAnalysisId(null)
+      localStorage.removeItem('pp_analysis')
+    }
+  }
+
+  useEffect(() => {
+    let live = true
+    api<Workspace>('workspace')
+      .then((value) => {
+        if (!live) return
+        init(value)
+        void loadRoles()
+      })
+      .catch((err: Error) => {
+        if (!live) return
+        if (!err.message.toLowerCase().includes('sign in')) setError(err.message)
+      })
+      .finally(() => live && setLoading(false))
+    return () => {
+      live = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (roleId) localStorage.setItem('pp_role', roleId)
+  }, [roleId])
+
+  useEffect(() => {
+    if (analysisId) localStorage.setItem('pp_analysis', analysisId)
+    else localStorage.removeItem('pp_analysis')
+  }, [analysisId])
+
+  async function reloadWorkspace() {
+    const next = await api<Workspace>('workspace')
+    setWorkspace(next)
+  }
+
+  function go(next: string) {
+    if (!PAGES.includes(next as Page)) return
+    if ((next === 'Analysis' || next === 'Roadmap') && !analysisId) {
+      setPage('Targets')
+    } else {
+      setPage(next as Page)
+    }
+    setMenu(false)
+  }
+
+  function openAnalysis(id: string) {
+    setAnalysisId(id)
+    setPage('Analysis')
+    setMenu(false)
+  }
+
+  function changeRole(id: string) {
+    setRoleId(id)
+    bump()
+  }
+
+  async function signOut() {
+    await api('logout', 'POST').catch(() => undefined)
+    setWorkspace(null)
+    setRoles([])
+    setAnalysisId(null)
+    setPage('Dashboard')
+    localStorage.removeItem('pp_analysis')
+    localStorage.removeItem('pp_attempt')
+    localStorage.removeItem('pp_answers')
+  }
+
+  if (loading) return <main className="boot"><span className="spinner" />Opening PlacementPilot…</main>
+  if (!workspace) return <Auth onReady={(value) => { init(value); void loadRoles(); setLoading(false) }} />
+
+  const role = roles.find((item) => item.id === roleId)
+  const hasAnalysis = Boolean(analysisId)
+
+  return (
+    <div className={`shell ${menu ? 'menu-open' : ''}`}>
+      <aside className="sidebar">
+        <Brand />
+        <nav>
+          {NAV.map((group) => (
+            <div className="nav-group" key={group.group}>
+              <p className="eyebrow">{group.group}</p>
+              {group.items.map((item) => {
+                const disabled = (item.page === 'Analysis' || item.page === 'Roadmap') && !hasAnalysis
+                return (
+                  <button
+                    key={item.page}
+                    className={page === item.page ? 'nav-item active' : 'nav-item'}
+                    disabled={disabled}
+                    title={disabled ? 'Create a target first' : item.label}
+                    onClick={() => go(item.page)}
+                  >
+                    <span aria-hidden="true">{item.icon}</span>{item.label}
+                  </button>
+                )
+              })}
+            </div>
+          ))}
+        </nav>
+        <div className="sidebar-foot">
+          <label className="role-picker">
+            <span>Target role</span>
+            <select value={roleId} onChange={(event) => changeRole(event.target.value)}>
+              {roles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
+          <small>{workspace.email}</small>
+          <button className="quiet" onClick={() => void signOut()}>Sign out</button>
+        </div>
+      </aside>
+
+      <div className="main">
+        <header className="topbar">
+          <button className="menu-button" aria-label="Toggle navigation" onClick={() => setMenu(!menu)}>☰</button>
+          <div className="topbar-context">
+            <small>{role?.name ?? 'Choose a role'}</small>
+            <strong>{page}</strong>
+          </div>
+          <div className="topbar-actions">
+            <button className="quiet" onClick={() => go('Practice')}>Quick test</button>
+            <button onClick={() => go('Targets')}>New target</button>
+          </div>
+        </header>
+
+        <main className="content">
+          {error && <p className="error" role="alert">{error}</p>}
+
+          {page === 'Dashboard' && (
+            <DashboardPage roles={roles} refresh={refresh} go={go} openAnalysis={openAnalysis} />
+          )}
+          {page === 'Profile' && (
+            <ProfilePage workspace={workspace} role={role} go={go} reload={async () => { await reloadWorkspace(); bump() }} />
+          )}
+          {page === 'Targets' && (
+            <TargetsPage
+              roles={roles}
+              workspace={workspace}
+              roleId={roleId}
+              onRoleChange={changeRole}
+              reload={reloadWorkspace}
+              openAnalysis={openAnalysis}
+            />
+          )}
+          {page === 'Analysis' && analysisId && (
+            <AnalysisPage id={analysisId} role={role} go={go} reloadWorkspace={reloadWorkspace} />
+          )}
+          {page === 'Roadmap' && (
+            <RoadmapPage analysisId={analysisId} roles={roles} roleId={roleId} go={go} />
+          )}
+          {page === 'Practice' && <PracticePage roleId={roleId} onFinished={bump} />}
+          {page === 'Interview' && (
+            <InterviewPage role={role} roles={roles} onRoleChange={changeRole} onChanged={bump} />
+          )}
+          {page === 'Jobs' && <JobsPage roles={roles} roleId={roleId} go={go} onTracked={bump} />}
+          {page === 'Tracker' && <TrackerPage go={go} onChanged={bump} />}
+        </main>
+      </div>
+    </div>
+  )
 }
-function Skill({row,onSave}:{row:Row,onSave:(kind:string,detail:string)=>void}){
-  const [kind,setKind]=useState(row.decision.kind||'unresolved')
-  const [detail,setDetail]=useState(row.decision.detail||'')
-  return <article className="skill"><div className="row"><strong>{row.skill}</strong><span className={'tag p'+Math.floor(row.points*2)}>{row.points===1?'Demonstrated':row.points?'Claimed':'Missing'} · {row.points}/1</span></div>
-    {row.excerpt&&<blockquote>{row.excerpt}<cite>{row.source}</cite></blockquote>}<p>{row.why}</p>
-    {(row.points<1||row.decision.kind)&&<details><summary>{row.decision.kind==='learning'?'Learning need saved':row.decision.kind==='confirmed'?'Review confirmation':row.decision.kind==='unresolved'?'Left unresolved':'Review evidence'}</summary>
-    <label>Where have you used {row.skill} to deliver something?<select value={kind} onChange={e=>setKind(e.target.value)}><option value="unresolved">Leave unresolved</option><option value="confirmed">Confirm experience</option><option value="learning">Mark as a learning need</option></select></label>
-    {kind==='confirmed'&&<label>Describe what you did using {row.skill}<textarea value={detail} onChange={e=>setDetail(e.target.value)}/></label>}<button onClick={()=>onSave(kind,detail)}>Save decision</button></details>}
-  </article>
-}
-function App(){
-  const [w,W]=useState<Workspace|null>(null),[page,P]=useState('Home'),[a,A]=useState<Analysis|null>(null)
-  const [loading,L]=useState(true),[busy,B]=useState(false),[error,E]=useState(''),[note,N]=useState('')
-  const [register,R]=useState(false),[email,M]=useState(''),[password,Q]=useState('')
-  const [raw,U]=useState(''),[sections,S]=useState<Fields|null>(null)
-  const [notice,J]=useState(''),[target,T]=useState<Fields|null>(null),[title,H]=useState(''),[kind,K]=useState('Placement notice')
-  function init(ws:Workspace){W(ws);U(ws.profile.raw||'');S(ws.profile.sections||null)}
-  useEffect(()=>{fetch('/api/workspace').then(async res=>{if(res.ok)init(await res.json());else if(res.status!==401)E('Workspace unavailable. Check the API and database.')}).catch(()=>E('Cannot reach the API.')).finally(()=>L(false))},[])
-  async function run(fn:()=>Promise<void>){if(busy)return;B(true);E('');N('');try{await fn()}catch(e){E(e instanceof Error?e.message:'Request failed.')}finally{B(false)}}
-  function go(p:string){P(p);E('');N('')}
-  async function open(id:string){A(await api('analyses/'+id));go('Evidence')}
-  async function change(data:Record<string,unknown>){if(a)A(await api('analyses/'+a.id,'PATCH',{...data,revision:a.revision}))}
-  const logo=<div className="brand"><span aria-hidden="true">↗</span> PlacementPilot</div>
-  if(loading)return <main>Opening workspace…</main>
-  if(!w)return <div className="auth"><section className="intro">{logo}<div><p className="eyebrow">STUDENT WORKSPACE</p><h1>Prepare with<br/>evidence.</h1><p>Match your résumé to a placement opportunity and show the work behind each skill.</p></div></section>
-    <form onSubmit={e=>{e.preventDefault();run(async()=>{await api('auth/'+(register?'register':'login'),'POST',{email,password});init(await api('workspace'));Q('');go('Home')})}}>
-    <h2>{register?'Create your workspace':'Welcome back'}</h2><label>Email<input type="email" autoComplete="email" required value={email} onChange={e=>M(e.target.value)}/></label><label>Password<input type="password" minLength={10} maxLength={128} required autoComplete={register?'new-password':'current-password'} value={password} onChange={e=>Q(e.target.value)}/></label>
-    {register&&<small>Use at least 10 characters.</small>}{error&&<p role="alert">{error}</p>}<button disabled={busy}>{busy?'Please wait…':register?'Create account':'Sign in'}</button><button type="button" className="quiet" onClick={()=>{R(!register);E('')}}>{register?'Use existing account':'Create an account'}</button></form></div>
-  const nav=['Home','Master résumé','New target',...(a?['Evidence']:[])]
-  return <><header>{logo}<div>{w.email} <button className="quiet" disabled={busy} onClick={()=>run(async()=>{await api('logout','POST');W(null);A(null);S(null);U('');J('');T(null);H('');K('Placement notice');P('Home')})}>Sign out</button></div></header>
-    <main><nav>{nav.map(p=><button disabled={busy} className={page===p?'active':'quiet'} onClick={()=>go(p)} key={p}>{p}</button>)}</nav>
-    {error&&<p role="alert">{error}</p>}{(note||busy)&&<p role="status">{busy?'Working…':note}</p>}
-    <fieldset disabled={busy}><legend className="sr">Student workspace</legend>
-    {page==='Home'&&<><p className="eyebrow">MY WORKSPACE</p><h1>Placement preparation</h1><div className="cards"><section><h2>Master résumé</h2><p>{w.profile.raw?'Your reviewed profile is saved.':'Add your education, projects and experience to begin.'}</p><button onClick={()=>go('Master résumé')}>{w.profile.raw?'Review profile':'Add résumé'}</button></section><section><h2>Prepare for a target</h2><p>Compare your evidence with a placement notice or the Java backend role template.</p><button onClick={()=>go('New target')}>Choose target</button></section></div><h2>Saved analyses</h2>{!w.items.length&&<p>Your analyses will appear here once you review a target.</p>}{w.items.map(i=><button className="item" key={i.id} onClick={()=>run(()=>open(i.id))}>{i.title}<span>Open →</span></button>)}</>}
-    {page==='Master résumé'&&<><h1>Master résumé</h1><label>Upload a text-based PDF or DOCX<input type="file" accept=".pdf,.docx" onChange={e=>{const f=e.target.files?.[0];if(f)run(async()=>{const data=new FormData();data.append('file',f);const result=await api('upload','POST',data);U(result.raw);S(result.sections)})}}/></label><label>Original résumé text<textarea rows={9} value={raw} onChange={e=>{U(e.target.value);S(null)}}/></label><button disabled={!raw.trim()} onClick={()=>run(async()=>S(await api('parse/resume','POST',{raw})))}>Extract sections</button>
-    {sections&&<section><h2>Review extracted sections</h2><p>Correct any misplaced lines before saving. Keep one excerpt per line.</p><Editor fields={sections} onChange={S}/><button onClick={()=>run(async()=>{await api('profile','PUT',{raw,sections});W(await api('workspace'));N('Master résumé saved.')})}>Save master résumé</button></section>}</>}
-    {page==='New target'&&<><h1>Choose your target</h1><label>Target type<select value={kind} onChange={e=>{const v=e.target.value;K(v);J(v==='Role template'?w.role:'');H(v==='Role template'?'Java backend preparation':'');T(null)}}><option>Placement notice</option><option>Role template</option></select></label>
-    {kind==='Placement notice'&&<button className="quiet" onClick={()=>{J(w.sample);H('Java Backend Internship · Demo');T(null)}}>Use demo internship</button>}
-    <label>Target name<input value={title} onChange={e=>H(e.target.value)}/></label><label>{kind} text<textarea rows={7} value={notice} onChange={e=>{J(e.target.value);T(null)}}/></label>
-    <button disabled={!notice.trim()} onClick={()=>run(async()=>T(await api('parse/target','POST',{raw:notice})))}>Extract requirements</button>
-    {target&&<section><h2>Review requirements</h2><p>Edit one skill or condition per line. Add any requirements the parser missed.</p><Editor fields={target} onChange={T}/>{!target.required.some(x=>x.trim())&&<p>No required skills found. Review the notice. The required score will be unavailable.</p>}
-    <button disabled={!title.trim()} onClick={()=>run(async()=>{const result=await api('analyses','POST',{raw:notice,title,kind,target});A(result);W(await api('workspace'));go('Evidence')})}>Save and compare</button></section>}</>}
-    {page==='Evidence'&&a&&<><p className="eyebrow">{a.kind}</p><h1>{a.title}</h1><div className="cards metrics">{(['required','preferred'] as const).map(g=><section key={g}><small>{g} skill coverage</small><strong>{a.report[g+'_score' as 'required_score']??'—'}{a.report[g+'_score' as 'required_score']!==null?'%':''}</strong></section>)}</div>
-    <p>Each demonstrated skill earns 1 point. A claim earns ½ point. Coverage is the points earned divided by distinct skills.</p>
-    <details><summary>Target details and eligibility</summary>{(['responsibilities','eligibility','deadlines'] as const).map(k=><div key={k}><h3>{k}</h3>{a.target[k].filter(Boolean).length?a.target[k].filter(Boolean).map((s,i)=><p key={i}>{s}{k==='eligibility'?' · Eligibility unknown':''}</p>):<p>Unknown</p>}</div>)}<pre>{a.notice}</pre></details>
-    {(['required','preferred'] as const).map(g=><section key={g}><h2>{g==='required'?'Required':'Preferred'} skills</h2>{!a.report[g].length&&<p>No {g} skills identified. Review the notice in New target to create a corrected version.</p>}{a.report[g].map(row=><Skill key={a.id+row.skill+JSON.stringify(row.decision)} row={row} onSave={(kind,detail)=>run(()=>change({action:'decision',key:row.skill,kind,detail}))}/>)}</section>)}
-    <section><h2>Tailored résumé</h2><p>Approve the changes you want in this target’s PDF. Your master profile stays available for future targets.</p>{!a.proposals.length&&<p>No edits suggested from the current evidence.</p>}{a.proposals.map(p=><article className="skill" key={p.key}><strong>{p.label}</strong><div className="compare"><div><small>Original</small><pre>{p.before||'No supporting statement'}</pre></div><div><small>Proposed</small><pre>{p.after}</pre></div></div><label className="check"><input type="checkbox" checked={a.approved.includes(p.key)} onChange={e=>run(()=>change({action:'approval',key:p.key,enabled:e.target.checked}))}/>Include this edit</label></article>)}<a className="button" href={'/api/analyses/'+a.id+'/pdf'}>Download résumé PDF</a></section></>}
-    </fieldset></main></>
-}
-createRoot(document.getElementById('root')!).render(<App/>)
+
+createRoot(document.getElementById('root')!).render(<App />)

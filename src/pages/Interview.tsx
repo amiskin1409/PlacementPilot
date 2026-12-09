@@ -1,0 +1,176 @@
+import { useEffect, useState } from 'react'
+import type { Interview, InterviewSession, Role } from '../api'
+import { api, when } from '../api'
+import { Empty, ErrorNote, Loading, Panel, Tag } from '../components'
+
+export default function InterviewPage({
+  role,
+  roles,
+  onRoleChange,
+  onChanged,
+}: {
+  role: Role | undefined
+  roles: Role[]
+  onRoleChange: (id: string) => void
+  onChanged: () => void
+}) {
+  const [data, setData] = useState<Interview | null>(null)
+  const [error, setError] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [scheduled, setScheduled] = useState('')
+  const [interviewer, setInterviewer] = useState('')
+  const [checked, setChecked] = useState<Record<string, boolean>>({})
+
+  function load(roleId: string) {
+    return api<Interview>(`interview?role=${roleId}`).then(setData)
+  }
+
+  useEffect(() => {
+    if (!role) return
+    setData(null)
+    load(role.id).catch((err: Error) => setError(err.message))
+  }, [role?.id])
+
+  async function act(task: () => Promise<void>) {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    setNote('')
+    try {
+      await task()
+      if (role) await load(role.id)
+      onChanged()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Request failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function addSession() {
+    if (!role) return
+    return act(async () => {
+      await api('interview/sessions', 'POST', {
+        role: role.id,
+        scheduled: scheduled || null,
+        interviewer,
+      })
+      setScheduled('')
+      setInterviewer('')
+      setNote('Mock interview planned. Add the feedback after the session.')
+    })
+  }
+
+  function updateSession(session: InterviewSession, status: string, rating?: number) {
+    return act(async () => {
+      await api(`interview/sessions/${session.id}`, 'PATCH', { status, rating })
+      setNote(status === 'completed' ? 'Session marked completed.' : 'Session updated.')
+    })
+  }
+
+  if (!role) return <Loading label="Choose a role first…" />
+  if (error && !data) return <ErrorNote error={error} />
+  if (!data) return <Loading label="Preparing interview pack…" />
+
+  return (
+    <div className="stack">
+      <header className="page-head">
+        <div>
+          <p className="eyebrow">LIVE PRACTICE</p>
+          <h1>Interview with a human</h1>
+          <p className="lede">Prepare with the checklist, then book a demo interview on the partner platform before the real thing.</p>
+        </div>
+        <label className="inline-select">
+          <span>Role</span>
+          <select value={role.id} onChange={(event) => onRoleChange(event.target.value)}>
+            {roles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+      </header>
+
+      <ErrorNote error={error} />
+      {(note || busy) && <p className="status">{busy ? 'Working…' : note}</p>}
+
+      <Panel className="platform">
+        <div className="platform-grid">
+          <div>
+            <p className="eyebrow">PARTNER PLATFORM</p>
+            <h2>incruit.online</h2>
+            <p>Book a live demo interview with a real interviewer. The session happens on their platform, not inside PlacementPilot.</p>
+            <p className="fine-print">{data.platform_note}</p>
+            <a className="button" href={data.platform} target="_blank" rel="noreferrer">Open incruit.online ↗</a>
+          </div>
+          <div className="interview-pack">
+            <h3>Your prep pack</h3>
+            <p><strong>{data.role_name}</strong></p>
+            <div className="tag-row">{data.topics.map((topic) => <Tag key={topic} tone="info">{topic}</Tag>)}</div>
+            {data.gaps.length > 0 && (
+              <>
+                <h4>Be ready to discuss gaps</h4>
+                <div className="tag-row">{data.gaps.map((gap) => <Tag key={gap} tone="low">{gap}</Tag>)}</div>
+              </>
+            )}
+          </div>
+        </div>
+      </Panel>
+
+      <div className="grid-2">
+        <Panel title="Pre-interview checklist" eyebrow="DO THESE">
+          <div className="check-list">
+            {data.checklist.map((item) => (
+              <label key={item} className="check-row">
+                <input
+                  type="checkbox"
+                  checked={Boolean(checked[item])}
+                  onChange={(event) => setChecked({ ...checked, [item]: event.target.checked })}
+                />
+                <span>{item}</span>
+              </label>
+            ))}
+          </div>
+        </Panel>
+
+        <Panel title="Likely questions" eyebrow="REHEARSE ALOUD">
+          <ol className="questions">
+            {data.prep_questions.map((question) => <li key={question}>{question}</li>)}
+          </ol>
+        </Panel>
+      </div>
+
+      <Panel title="Your mock interviews" eyebrow="SCHEDULE & FEEDBACK">
+        <div className="form-grid">
+          <label><span>Date</span><input type="date" value={scheduled} onChange={(event) => setScheduled(event.target.value)} /></label>
+          <label><span>Interviewer (optional)</span><input value={interviewer} onChange={(event) => setInterviewer(event.target.value)} placeholder="Name or platform" /></label>
+          <button disabled={busy} onClick={() => void addSession()}>Add planned session</button>
+        </div>
+
+        {data.sessions.length === 0 ? (
+          <Empty title="No mock interviews yet">Book one on incruit.online, then log it here to track feedback.</Empty>
+        ) : (
+          <div className="stack-sm">
+            {data.sessions.map((session) => (
+              <article className="session" key={session.id}>
+                <div>
+                  <strong>{session.role} mock</strong>
+                  <small>{session.scheduled ? when(new Date(session.scheduled).getTime() / 1000) : 'Date not set'} {session.interviewer ? `· ${session.interviewer}` : ''}</small>
+                  {session.notes && <p className="muted">{session.notes}</p>}
+                </div>
+                <div className="session-actions">
+                  <Tag tone={session.status === 'completed' ? 'good' : session.status === 'cancelled' ? 'low' : 'info'}>{session.status}</Tag>
+                  {session.rating && <Tag tone="mid">{session.rating}/5</Tag>}
+                  {session.status === 'planned' && (
+                    <>
+                      <button className="quiet" disabled={busy} onClick={() => void updateSession(session, 'completed', 4)}>Mark completed</button>
+                      <button className="quiet" disabled={busy} onClick={() => void updateSession(session, 'cancelled')}>Cancel</button>
+                    </>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </Panel>
+    </div>
+  )
+}
