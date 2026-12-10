@@ -52,6 +52,11 @@ def run():
     )
     detail = check(client.get(f"/api/analyses/{analysis['id']}/insights"))
     assert detail["rows"] and detail["ats"]["score"] >= 0
+    # The saved target must win over the global role selector, otherwise the
+    # analysis page would show different requirements from the saved analysis.
+    scoped = check(client.get(f"/api/analyses/{analysis['id']}/insights?role=software-engineer"))
+    assert scoped["required"] == analysis["target"]["required"]
+    assert scoped["preferred"] == analysis["target"]["preferred"]
 
     deadline = (date.today() + timedelta(days=60)).isoformat()
     plan = check(

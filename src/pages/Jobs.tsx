@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Job, JobsResponse, Role } from '../api'
+import type { Application, Job, JobsResponse, Role, Tracker } from '../api'
 import { api, when } from '../api'
 import { Empty, ErrorNote, Loading, Panel, Ring, Tag } from '../components'
 
@@ -26,10 +26,21 @@ export default function JobsPage({
   const [minFit, setMinFit] = useState(0)
   const [savedOnly, setSavedOnly] = useState(false)
   const [sort, setSort] = useState('fit')
+  const [tracked, setTracked] = useState<Record<string, Application>>({})
 
   useEffect(() => {
     setRole(roleId)
   }, [roleId])
+
+  useEffect(() => {
+    api<Tracker>('tracker')
+      .then((value) => {
+        const map: Record<string, Application> = {}
+        for (const item of value.items) map[item.job] = item
+        setTracked(map)
+      })
+      .catch(() => undefined)
+  }, [])
 
   useEffect(() => {
     let live = true
@@ -78,9 +89,10 @@ export default function JobsPage({
 
   function track(job: Job) {
     return act(async () => {
-      await api('tracker', 'POST', { job_id: job.id, status: 'applied' })
+      const application = await api<Application>('tracker', 'POST', { job_id: job.id, status: 'saved' })
+      setTracked((current) => ({ ...current, [job.id]: application }))
       onTracked()
-      setNote(`${job.company} added to your tracker as applied.`)
+      setNote(`${job.company} added to your tracker. Move it to Applied once you submit on their site.`)
     })
   }
 
@@ -172,9 +184,13 @@ export default function JobsPage({
                   {job.match.missing.length > 0 && <p><strong>Missing:</strong> {job.match.missing.map((skill) => <Tag key={skill} tone="low">{skill}</Tag>)}</p>}
                 </div>
                 <div className="button-row job-actions">
-                  <a className="button" href={job.apply_url} target="_blank" rel="noreferrer" onClick={() => void track(job)}>Apply on official site ↗</a>
+                  <a className="button" href={job.apply_url} target="_blank" rel="noreferrer">Apply on official site ↗</a>
                   <button className="quiet" disabled={busy} onClick={() => void toggleSave(job)}>{job.saved ? 'Saved ✓' : 'Save'}</button>
-                  <button className="quiet" disabled={busy} onClick={() => void track(job)}>Track</button>
+                  {tracked[job.id] ? (
+                    <button className="quiet" onClick={() => go('Tracker')}>In tracker →</button>
+                  ) : (
+                    <button className="quiet" disabled={busy} onClick={() => void track(job)}>Add to tracker</button>
+                  )}
                 </div>
               </article>
             ))}

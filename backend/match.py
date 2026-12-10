@@ -74,9 +74,12 @@ def skill_rows(snapshot: dict, skills: list[str]) -> list[dict]:
 def ats_checks(profile: dict) -> dict:
     raw = profile.get("raw", "") or ""
     sections = profile.get("sections", {}) or {}
-    lines = [line.strip() for values in sections.values() for line in values if line.strip()]
+    lines = [line.strip() for values in sections.values() for line in values if str(line).strip()]
     words = re.findall(r"[A-Za-z0-9+#.-]+", raw)
     checks = []
+
+    def has(key: str) -> bool:
+        return any(str(line).strip() for line in (sections.get(key) or []))
 
     def add(key: str, label: str, ok: bool, detail: str, weight: int = 1):
         checks.append({"key": key, "label": label, "pass": bool(ok), "detail": detail, "weight": weight})
@@ -89,8 +92,8 @@ def ats_checks(profile: dict) -> dict:
         "Link GitHub, LinkedIn or a portfolio.", 2)
     add("length", "Resume length", 180 <= len(words) <= 950,
         f"{len(words)} words. Aim for 250–800 words for a one-page student résumé.", 2)
-    add("sections", "Core sections", bool(sections.get("education") and sections.get("skills")
-        and (sections.get("projects") or sections.get("experience"))),
+    add("sections", "Core sections", has("education") and has("skills")
+        and (has("projects") or has("experience")),
         "Include Education, Skills and Projects or Experience.", 3)
     verbs = len(set(m.group(1).lower() for m in evidence.ACTION.finditer(raw)))
     add("verbs", "Action verbs", verbs >= 5, f"{verbs} distinct action verbs found. Aim for 6+.", 2)
@@ -118,9 +121,14 @@ def insights(snapshot: dict, pack: dict | None = None) -> dict:
     target = snapshot.get("target", {}) or {}
     required = list(target.get("required", []))
     preferred = list(target.get("preferred", []))
+    # A saved analysis already carries its reviewed target. Only fall back to
+    # the role pack when the target is genuinely empty, otherwise switching
+    # the global role selector would silently rewrite the analysis scores.
     if pack:
-        required = list(pack.get("required", required))
-        preferred = list(pack.get("preferred", preferred))
+        if not required:
+            required = list(pack.get("required", []))
+        if not preferred:
+            preferred = list(pack.get("preferred", []))
 
     rows = skill_rows(snapshot, required + [s for s in preferred if s not in required])
     required_rows = [r for r in rows if r["skill"] in required]

@@ -16,17 +16,21 @@ router = APIRouter(prefix="/api", tags=["dashboard"])
 STATUSES = ["saved", "applied", "oa", "interview", "offer", "rejected"]
 
 
+def filled(lines) -> bool:
+    return any(str(line).strip() for line in (lines or []))
+
+
 def completeness(profile: dict) -> dict:
     sections = profile.get("sections", {}) or {}
     raw = profile.get("raw", "") or ""
     projects = sections.get("projects", []) or []
     checks = [
         {"label": "Master résumé saved", "pass": bool(raw.strip())},
-        {"label": "Education section", "pass": bool(sections.get("education"))},
-        {"label": "Skills section", "pass": bool(sections.get("skills"))},
-        {"label": "Projects or experience", "pass": bool(projects or sections.get("experience"))},
+        {"label": "Education section", "pass": filled(sections.get("education"))},
+        {"label": "Skills section", "pass": filled(sections.get("skills"))},
+        {"label": "Projects or experience", "pass": filled(projects) or filled(sections.get("experience"))},
         {"label": "Portfolio or code link", "pass": bool(re.search(r"github|gitlab|linkedin|portfolio", raw, re.I))},
-        {"label": "Two concrete projects", "pass": sum(1 for line in projects if len(line.split()) >= 5) >= 2},
+        {"label": "Two concrete projects", "pass": sum(1 for line in projects if len(str(line).split()) >= 5) >= 2},
     ]
     passed = sum(1 for check in checks if check["pass"])
     return {"percent": round(100 * passed / len(checks)), "checks": checks}
@@ -56,7 +60,8 @@ def dashboard(u=Depends(student)):
         ).mappings().all()
         attempt_rows = query(
             db,
-            "SELECT score,total FROM attempts WHERE student=:owner AND status='submitted'",
+            "SELECT score,total,started FROM attempts WHERE student=:owner AND status='submitted' "
+            "ORDER BY started ASC",
             owner=u["id"],
         ).mappings().all()
         roadmap_row = query(
@@ -107,6 +112,14 @@ def dashboard(u=Depends(student)):
         (round(100 * (row["score"] or 0) / row["total"], 1) for row in attempt_rows if row["total"]),
         default=0,
     )
+    recent_attempts = [
+        {
+            "percent": round(100 * (row["score"] or 0) / row["total"], 1),
+            "started": row["started"],
+        }
+        for row in attempt_rows[-6:]
+        if row["total"]
+    ]
     counts = {status: 0 for status in STATUSES}
     for row in app_rows:
         counts[row["status"]] = row["n"]
@@ -157,7 +170,7 @@ def dashboard(u=Depends(student)):
         "profile": profile_check,
         "recommended_role": recommendation,
         "analyses": analyses[:5],
-        "practice": {"best": best_attempt, "attempts": len(attempt_rows)},
+        "practice": {"best": best_attempt, "attempts": len(attempt_rows), "recent": recent_attempts},
         "roadmap": {
             "progress": plan_progress,
             "summary": plan.get("summary") if plan else None,

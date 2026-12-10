@@ -270,7 +270,11 @@ export type Dashboard = {
     gaps: string[]
     next_actions: string[]
   }[]
-  practice: { best: number; attempts: number }
+  practice: {
+    best: number
+    attempts: number
+    recent: { percent: number; started: number }[]
+  }
   roadmap: { progress: { done: number; total: number; percent: number }; summary: string | null; role_name: string | null }
   applications: { counts: Record<string, number>; total: number }
   interview: { planned: number; completed: number; cancelled: number }

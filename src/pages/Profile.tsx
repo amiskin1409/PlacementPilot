@@ -63,8 +63,13 @@ export default function ProfilePage({
 
   async function checkAts() {
     return run(async () => {
+      if (sections) {
+        await api('profile', 'PUT', { raw, sections })
+        await reload()
+      }
       const result = await api<Insights>(`profile/insights?role=${role?.id ?? 'software-engineer'}`)
       setPreview(result)
+      setNote('ATS preview updated from your current profile.')
     })
   }
 
@@ -145,7 +150,7 @@ export default function ProfilePage({
           <FieldEditor fields={sections} onChange={setSections} />
           <div className="button-row">
             <button disabled={busy} onClick={() => void save()}>Save master résumé</button>
-            <button className="quiet" disabled={busy || !workspace.profile.raw} onClick={() => void checkAts()}>Check ATS</button>
+            <button className="quiet" disabled={busy || !raw.trim()} onClick={() => void checkAts()}>Check ATS</button>
           </div>
         </Panel>
       )}

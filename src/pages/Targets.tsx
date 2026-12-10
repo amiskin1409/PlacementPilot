@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Analysis, Fields, Role, Workspace } from '../api'
 import { api } from '../api'
 import { ErrorNote, FieldEditor, Panel, Tag } from '../components'
@@ -39,15 +39,20 @@ export default function TargetsPage({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
+  const previousRole = useRef(roleId)
 
   useEffect(() => {
-    if (pack && !notice.trim()) {
-      const built = template(pack)
-      setTitle(built.title)
-      setNotice(built.notice)
-      setTarget(null)
-    }
-  }, [pack?.id])
+    if (previousRole.current === roleId) return
+    previousRole.current = roleId
+    if (kind !== 'Role template') return
+    const next = roles.find((item) => item.id === roleId)
+    if (!next) return
+    const built = template(next)
+    setTitle(built.title)
+    setNotice(built.notice)
+    setTarget(null)
+    setNote('')
+  }, [roleId])
 
   function chooseRole(id: string) {
     onRoleChange(id)
