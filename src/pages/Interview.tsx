@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Interview, InterviewSession, Role } from '../api'
-import { api, when } from '../api'
-import { Empty, ErrorNote, Loading, Panel, Tag } from '../components'
+import { api, clock, when } from '../api'
+import { Bar, Empty, ErrorNote, Loading, Panel, Tag } from '../components'
 
 export default function InterviewPage({
   role,
@@ -21,6 +21,9 @@ export default function InterviewPage({
   const [scheduled, setScheduled] = useState('')
   const [interviewer, setInterviewer] = useState('')
   const [checked, setChecked] = useState<Record<string, boolean>>({})
+  const [drill, setDrill] = useState(0)
+  const [left, setLeft] = useState(60)
+  const [running, setRunning] = useState(false)
 
   function load(roleId: string) {
     return api<Interview>(`interview?role=${roleId}`).then(setData)
@@ -31,6 +34,20 @@ export default function InterviewPage({
     setData(null)
     load(role.id).catch((err: Error) => setError(err.message))
   }, [role?.id])
+
+  useEffect(() => {
+    if (!running) return
+    const timer = window.setInterval(() => {
+      setLeft((value) => {
+        if (value <= 1) {
+          setRunning(false)
+          return 0
+        }
+        return value - 1
+      })
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [running])
 
   async function act(task: () => Promise<void>) {
     if (busy) return
@@ -69,9 +86,18 @@ export default function InterviewPage({
     })
   }
 
+  function nextDrill() {
+    const total = data?.prep_questions.length ?? 1
+    setDrill((drill + 1) % total)
+    setLeft(60)
+    setRunning(false)
+  }
+
   if (!role) return <Loading label="Choose a role first…" />
   if (error && !data) return <ErrorNote error={error} />
   if (!data) return <Loading label="Preparing interview pack…" />
+
+  const question = data.prep_questions[drill % Math.max(1, data.prep_questions.length)]
 
   return (
     <div className="stack">
@@ -79,7 +105,7 @@ export default function InterviewPage({
         <div>
           <p className="eyebrow">LIVE PRACTICE</p>
           <h1>Interview with a human</h1>
-          <p className="lede">Prepare with the checklist, then book a demo interview on the partner platform before the real thing.</p>
+          <p className="lede">Prepare with the checklist, rehearse out loud, then book a demo interview on the partner platform before the real thing.</p>
         </div>
         <label className="inline-select">
           <span>Role</span>
@@ -99,23 +125,27 @@ export default function InterviewPage({
             <h2>incruit.online</h2>
             <p>Book a live demo interview with a real interviewer. The session happens on their platform, not inside PlacementPilot.</p>
             <p className="fine-print">{data.platform_note}</p>
-            <a className="button" href={data.platform} target="_blank" rel="noreferrer">Open incruit.online ↗</a>
+            <div className="button-row">
+              <a className="button" href={data.platform} target="_blank" rel="noreferrer">Open incruit.online ↗</a>
+            </div>
           </div>
-          <div className="interview-pack">
-            <h3>Your prep pack</h3>
-            <p><strong>{data.role_name}</strong></p>
-            <div className="tag-row">{data.topics.map((topic) => <Tag key={topic} tone="info">{topic}</Tag>)}</div>
-            {data.gaps.length > 0 && (
-              <>
-                <h4>Be ready to discuss gaps</h4>
-                <div className="tag-row">{data.gaps.map((gap) => <Tag key={gap} tone="low">{gap}</Tag>)}</div>
-              </>
-            )}
-          </div>
+          <img className="platform-art" src="/illustrations/interview.svg" alt="" aria-hidden="true" />
         </div>
       </Panel>
 
       <div className="grid-2">
+        <Panel title="Your prep pack" eyebrow={data.role_name}>
+          <h4>Topics they will probe</h4>
+          <div className="tag-row">{data.topics.map((topic) => <Tag key={topic} tone="info">{topic}</Tag>)}</div>
+          {data.gaps.length > 0 && (
+            <>
+              <h4>Be ready to discuss gaps</h4>
+              <div className="tag-row">{data.gaps.map((gap) => <Tag key={gap} tone="low">{gap}</Tag>)}</div>
+            </>
+          )}
+          <p className="fine-print">Name the gap, say what you are doing about it, and show the nearest proof you have.</p>
+        </Panel>
+
         <Panel title="Pre-interview checklist" eyebrow="DO THESE">
           <div className="check-list">
             {data.checklist.map((item) => (
@@ -130,13 +160,36 @@ export default function InterviewPage({
             ))}
           </div>
         </Panel>
-
-        <Panel title="Likely questions" eyebrow="REHEARSE ALOUD">
-          <ol className="questions">
-            {data.prep_questions.map((question) => <li key={question}>{question}</li>)}
-          </ol>
-        </Panel>
       </div>
+
+      <Panel
+        title="60-second drill"
+        eyebrow="SPEAK IT OUT LOUD"
+        actions={<Tag tone={running ? 'good' : left === 0 ? 'mid' : 'info'}>{running ? 'Running' : left === 0 ? 'Time' : 'Ready'}</Tag>}
+      >
+        <p className="drill-question">{question}</p>
+        <div className="drill-row">
+          <div className={`timer ${left <= 10 ? 'low' : ''}`}>
+            <small>Time left</small>
+            <strong>{clock(left)}</strong>
+          </div>
+          <div className="button-row" style={{ marginTop: 0 }}>
+            <button disabled={left === 0} onClick={() => setRunning(!running)}>{running ? 'Pause' : 'Start drill'}</button>
+            <button className="quiet" onClick={nextDrill}>Next question</button>
+            <button className="quiet" onClick={() => { setLeft(60); setRunning(false) }}>Reset</button>
+          </div>
+        </div>
+        <div style={{ marginTop: '.8rem' }}>
+          <Bar value={((60 - left) / 60) * 100} label="Answer window" />
+        </div>
+        <p className="fine-print">Answer aloud: situation, action, result. If you run out of time, restart and tighten the story.</p>
+      </Panel>
+
+      <Panel title="Likely questions" eyebrow="REHEARSE ALOUD">
+        <ol className="questions">
+          {data.prep_questions.map((item) => <li key={item}>{item}</li>)}
+        </ol>
+      </Panel>
 
       <Panel title="Your mock interviews" eyebrow="SCHEDULE & FEEDBACK">
         <div className="form-grid">

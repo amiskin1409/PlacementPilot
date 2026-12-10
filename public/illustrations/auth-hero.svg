@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 620" role="img" aria-label="Abstract career dashboard illustration with a rising score chart, a laptop showing a readiness radar and orbiting rings">
+  <defs>
+    <radialGradient id="glow" cx="74%" cy="46%" r="62%">
+      <stop offset="0%" stop-color="#c6ed87" stop-opacity=".16"/>
+      <stop offset="55%" stop-color="#c6ed87" stop-opacity=".05"/>
+      <stop offset="100%" stop-color="#c6ed87" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#16483a"/>
+      <stop offset="100%" stop-color="#0a2820"/>
+    </linearGradient>
+    <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c6ed87" stop-opacity=".3"/>
+      <stop offset="100%" stop-color="#c6ed87" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#184636"/>
+      <stop offset="100%" stop-color="#0c2a22"/>
+    </linearGradient>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.3" fill="#c6ed87" opacity=".2"/>
+    </pattern>
+    <filter id="soft" x="-30%" y="-30%" width="170%" height="180%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#04140f" flood-opacity=".45"/>
+    </filter>
+    <filter id="glowline" x="-20%" y="-60%" width="140%" height="220%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <style>
+      .drift { animation: drift 8s ease-in-out infinite; }
+      .drift-2 { animation: drift 10s ease-in-out infinite reverse; }
+      .twinkle { animation: twinkle 4.5s ease-in-out infinite; }
+      .pulse-ring { animation: pulse-ring 6s ease-in-out infinite; transform-origin: 760px 300px; }
+      @keyframes drift { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-11px); } }
+      @keyframes twinkle { 0%, 100% { opacity: .35; } 50% { opacity: .95; } }
+      @keyframes pulse-ring { 0%, 100% { opacity: .5; } 50% { opacity: .9; } }
+      @media (prefers-reduced-motion: reduce) { .drift, .drift-2, .twinkle, .pulse-ring { animation: none; } }
+    </style>
+  </defs>
+
+  <rect width="1000" height="620" fill="url(#glow)"/>
+  <rect x="20" y="20" width="960" height="580" fill="url(#dots)" opacity=".85"/>
+
+  <g class="pulse-ring" fill="none" stroke="#c6ed87" stroke-opacity=".16">
+    <circle cx="760" cy="300" r="252" stroke-dasharray="3 12"/>
+    <circle cx="760" cy="300" r="188" stroke-opacity=".1"/>
+    <circle cx="760" cy="300" r="126" stroke-dasharray="2 9"/>
+  </g>
+
+  <path d="M44 574 C 168 548 232 512 334 478 S 528 396 648 342 S 840 258 964 210 L964 620 L44 620 Z" fill="url(#area)"/>
+  <path d="M44 574 C 168 548 232 512 334 478 S 528 396 648 342 S 840 258 964 210" fill="none" stroke="#c6ed87" stroke-width="3" stroke-linecap="round" filter="url(#glowline)" opacity=".9"/>
+  <g fill="#c6ed87" stroke="#123f33" stroke-width="2">
+    <circle cx="334" cy="478" r="5"/>
+    <circle cx="528" cy="396" r="5"/>
+    <circle cx="648" cy="342" r="5"/>
+    <circle cx="840" cy="258" r="5"/>
+    <circle cx="964" cy="210" r="6"/>
+  </g>
+
+  <g class="twinkle" fill="#c6ed87">
+    <circle cx="424" cy="150" r="3"/>
+    <circle cx="930" cy="330" r="2.6"/>
+    <circle cx="590" cy="92" r="2.2"/>
+    <circle cx="246" cy="220" r="2.4"/>
+    <path d="M880 120 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4z" opacity=".8"/>
+  </g>
+
+  <g transform="translate(666 96)">
+    <g class="drift" filter="url(#soft)">
+      <rect width="238" height="126" rx="20" fill="url(#card)" stroke="#356a54" stroke-opacity=".6"/>
+      <circle cx="54" cy="63" r="26" fill="none" stroke="#2a5b49" stroke-width="7"/>
+      <circle cx="54" cy="63" r="26" fill="none" stroke="#c6ed87" stroke-width="7" stroke-linecap="round" stroke-dasharray="163" stroke-dashoffset="38" transform="rotate(-90 54 63)"/>
+      <text x="54" y="68" text-anchor="middle" font-family="Georgia, serif" font-size="19" font-weight="600" fill="#f1f7ea">82</text>
+      <rect x="98" y="40" width="112" height="9" rx="4.5" fill="#c6ed87" opacity=".8"/>
+      <rect x="98" y="60" width="82" height="8" rx="4" fill="#c6ed87" opacity=".32"/>
+      <rect x="98" y="84" width="126" height="7" rx="3.5" fill="#2c5f4b"/>
+      <rect x="98" y="84" width="96" height="7" rx="3.5" fill="#c6ed87" opacity=".55"/>
+    </g>
+  </g>
+
+  <g transform="translate(70 250)">
+    <g class="drift-2" filter="url(#soft)" opacity=".92">
+      <rect width="196" height="112" rx="18" fill="url(#card)" stroke="#356a54" stroke-opacity=".5"/>
+      <rect x="22" y="24" width="64" height="8" rx="4" fill="#c6ed87" opacity=".7"/>
+      <g fill="#c6ed87">
+        <rect x="22" y="52" width="12" height="34" rx="3" opacity=".35"/>
+        <rect x="42" y="62" width="12" height="24" rx="3" opacity=".5"/>
+        <rect x="62" y="44" width="12" height="42" rx="3" opacity=".7"/>
+        <rect x="82" y="36" width="12" height="50" rx="3"/>
+      </g>
+      <rect x="112" y="52" width="62" height="8" rx="4" fill="#c6ed87" opacity=".55"/>
+      <rect x="112" y="68" width="44" height="7" rx="3.5" fill="#2c5f4b"/>
+      <rect x="22" y="96" width="152" height="3" rx="1.5" fill="#356a54" opacity=".5"/>
+    </g>
+  </g>
+
+  <g filter="url(#soft)">
+    <rect x="472" y="246" width="404" height="262" rx="20" fill="#0d3027" stroke="#2f6652" stroke-width="1.5"/>
+    <rect x="489" y="263" width="370" height="226" rx="11" fill="url(#screen)"/>
+    <g stroke="#2a5b49" stroke-width="1" opacity=".45">
+      <path d="M489 400 H859 M489 452 H859 M600 263 V489 M720 263 V489 M840 263 V489"/>
+    </g>
+    <g transform="translate(594 374)" fill="none">
+      <circle r="64" stroke="#2a5b49" stroke-width="1"/>
+      <circle r="46" stroke="#2a5b49" stroke-width="1"/>
+      <circle r="28" stroke="#2a5b49" stroke-width="1"/>
+      <path d="M0 -58 L55 -18 L34 48 L-34 48 L-55 -18 Z" fill="#c6ed87" fill-opacity=".18" stroke="#c6ed87" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="0" cy="-58" r="3.4" fill="#c6ed87"/>
+      <circle cx="55" cy="-18" r="3.4" fill="#c6ed87"/>
+      <circle cx="34" cy="48" r="3.4" fill="#c6ed87"/>
+      <circle cx="-34" cy="48" r="3.4" fill="#c6ed87"/>
+      <circle cx="-55" cy="-18" r="3.4" fill="#c6ed87"/>
+    </g>
+    <text x="688" y="374" font-family="Georgia, serif" font-size="34" font-weight="600" fill="#f1f7ea">32</text>
+    <text x="689" y="392" font-family="Segoe UI, Arial, sans-serif" font-size="9" letter-spacing="2" fill="#9ec6ae">READINESS</text>
+    <g fill="#c6ed87">
+      <rect x="742" y="424" width="94" height="7" rx="3.5" opacity=".75"/>
+      <rect x="742" y="440" width="66" height="7" rx="3.5" opacity=".35"/>
+    </g>
+    <rect x="514" y="300" width="70" height="8" rx="4" fill="#c6ed87" opacity=".65"/>
+    <rect x="514" y="316" width="46" height="7" rx="3.5" fill="#c6ed87" opacity=".3"/>
+    <rect x="512" y="500" width="424" height="20" rx="10" fill="#0a2720"/>
+    <rect x="640" y="500" width="168" height="9" rx="4.5" fill="#2c5f4b"/>
+    <rect x="596" y="508" width="300" height="4" rx="2" fill="#061a15" opacity=".6"/>
+  </g>
+
+  <g fill="#c6ed87" opacity=".65">
+    <circle cx="902" cy="560" r="2.4"/>
+    <circle cx="340" cy="590" r="2"/>
+    <circle cx="60" cy="470" r="2.2"/>
+  </g>
+</svg>

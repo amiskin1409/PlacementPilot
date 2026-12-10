@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react'
 import type { Attempt, AttemptResult, AttemptSummary, Role, Question } from '../api'
 import { api, clock } from '../api'
-import { Bar, Empty, ErrorNote, Loading, Panel, Ring, Tag } from '../components'
+import { Bar, Confetti, Empty, ErrorNote, Loading, Panel, Ring, Tag } from '../components'
 
 type Meta = { sections: string[]; counts: Record<string, number>; attempts: AttemptSummary[] }
 
@@ -37,6 +37,7 @@ export default function PracticePage({ roleId, onFinished }: { roleId: string; o
   const [reviewMode, setReviewMode] = useState(false)
   const answersRef = useRef<Record<string, number>>({})
   const submittedRef = useRef(false)
+  const swipe = useRef<{ x: number; y: number } | null>(null)
 
   function refreshMeta() {
     return api<Meta>(`practice/meta?role=${roleId}`).then(setMeta)
@@ -84,6 +85,33 @@ export default function PracticePage({ roleId, onFinished }: { roleId: string; o
     const timer = window.setInterval(tick, 1000)
     return () => window.clearInterval(timer)
   }, [active, result])
+
+  useEffect(() => {
+    if (!active || result) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowRight') setIndex((value) => Math.min(active.questions.length - 1, value + 1))
+      if (event.key === 'ArrowLeft') setIndex((value) => Math.max(0, value - 1))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [active, result])
+
+  function touchStart(event: TouchEvent<HTMLDivElement>) {
+    const touch = event.touches[0]
+    if (touch) swipe.current = { x: touch.clientX, y: touch.clientY }
+  }
+
+  function touchEnd(event: TouchEvent<HTMLDivElement>) {
+    const start = swipe.current
+    swipe.current = null
+    const touch = event.changedTouches[0]
+    if (!start || !touch || !active) return
+    const dx = touch.clientX - start.x
+    const dy = touch.clientY - start.y
+    if (Math.abs(dx) < 55 || Math.abs(dy) > 70) return
+    if (dx < 0) setIndex((value) => Math.min(active.questions.length - 1, value + 1))
+    if (dx > 0) setIndex((value) => Math.max(0, value - 1))
+  }
 
   async function start() {
     if (busy) return
@@ -185,6 +213,7 @@ export default function PracticePage({ roleId, onFinished }: { roleId: string; o
         {result.late && <p className="status warn">Submitted after the deadline. In a real assessment this attempt could be void.</p>}
 
         <Panel className="result-hero">
+          {result.percent >= 60 && <Confetti />}
           <div className="hero-grid">
             <Ring score={result.percent} size={150} caption="score" />
             <div className="stack-sm">
@@ -267,7 +296,10 @@ export default function PracticePage({ roleId, onFinished }: { roleId: string; o
         <ErrorNote error={error} />
 
         <div className="practice-layout">
-          <Panel className="question-card">
+          <Panel className="question-card" onTouchStart={touchStart} onTouchEnd={touchEnd}>
+            <div className="question-progress" aria-hidden="true">
+              <span style={{ width: `${((index + 1) / active.questions.length) * 100}%` }} />
+            </div>
             <div className="tag-row">
               <Tag tone="info">{current.section}</Tag>
               <Tag>{current.topic}</Tag>
@@ -295,6 +327,7 @@ export default function PracticePage({ roleId, onFinished }: { roleId: string; o
                 <button disabled={busy} onClick={() => { if (window.confirm('Submit this test now?')) void submit() }}>Submit test</button>
               )}
             </div>
+            <p className="swipe-hint">Swipe left or right to move between questions. Arrow keys work too.</p>
           </Panel>
 
           <aside className="practice-side">

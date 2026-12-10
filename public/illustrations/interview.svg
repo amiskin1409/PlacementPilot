@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" role="img" aria-label="Two people in a friendly mock interview with speech bubbles and a voice waveform">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1d5748"/>
+      <stop offset="100%" stop-color="#123f33"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fbfdf6"/>
+      <stop offset="100%" stop-color="#e6efdb"/>
+    </linearGradient>
+    <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.3" fill="#c6ed87" opacity=".22"/>
+    </pattern>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#04140f" flood-opacity=".35"/>
+    </filter>
+    <style>
+      .bob { animation: bob 6s ease-in-out infinite; }
+      .bob-2 { animation: bob 7s ease-in-out infinite reverse; }
+      .wave rect { animation: wave 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+      .wave rect:nth-child(2n) { animation-delay: .2s }
+      .wave rect:nth-child(3n) { animation-delay: .4s }
+      .wave rect:nth-child(4n) { animation-delay: .6s }
+      @keyframes bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-10px) } }
+      @keyframes wave { 0%,100% { transform: scaleY(.55) } 50% { transform: scaleY(1) } }
+      @media (prefers-reduced-motion: reduce) { .bob,.bob-2,.wave rect { animation: none } }
+    </style>
+  </defs>
+
+  <rect width="900" height="520" rx="26" fill="url(#bg)"/>
+  <rect x="40" y="40" width="820" height="440" fill="url(#grid)" opacity=".7"/>
+  <circle cx="450" cy="270" r="210" fill="none" stroke="#c6ed87" stroke-opacity=".13" stroke-dasharray="3 12"/>
+
+  <!-- table -->
+  <rect x="180" y="392" width="540" height="16" rx="8" fill="#0c2a22" opacity=".65"/>
+  <rect x="230" y="408" width="18" height="58" rx="8" fill="#0c2a22" opacity=".5"/>
+  <rect x="652" y="408" width="18" height="58" rx="8" fill="#0c2a22" opacity=".5"/>
+
+  <!-- left person -->
+  <g class="bob" filter="url(#soft)">
+    <circle cx="282" cy="300" r="54" fill="url(#cream)"/>
+    <path d="M196 404 C 200 350 236 330 282 330 C 328 330 364 350 368 404 Z" fill="#c6ed87"/>
+    <circle cx="264" cy="296" r="4" fill="#123f33"/>
+    <circle cx="300" cy="296" r="4" fill="#123f33"/>
+    <path d="M268 316 C 276 324 288 324 296 316" fill="none" stroke="#123f33" stroke-width="3" stroke-linecap="round"/>
+    <path d="M232 282 C 238 248 326 248 332 282" fill="none" stroke="#172e2a" stroke-width="14" stroke-linecap="round" opacity=".85"/>
+  </g>
+
+  <!-- right person -->
+  <g class="bob-2" filter="url(#soft)">
+    <circle cx="622" cy="300" r="54" fill="#c6ed87"/>
+    <path d="M536 404 C 540 350 576 330 622 330 C 668 330 704 350 708 404 Z" fill="url(#cream)"/>
+    <circle cx="604" cy="296" r="4" fill="#123f33"/>
+    <circle cx="640" cy="296" r="4" fill="#123f33"/>
+    <path d="M608 316 C 616 324 628 324 636 316" fill="none" stroke="#123f33" stroke-width="3" stroke-linecap="round"/>
+    <path d="M590 276 C 590 244 654 244 654 276" fill="none" stroke="#172e2a" stroke-width="12" stroke-linecap="round" opacity=".8"/>
+  </g>
+
+  <!-- speech bubble left -->
+  <g class="bob" filter="url(#soft)">
+    <rect x="110" y="128" width="214" height="112" rx="24" fill="url(#cream)"/>
+    <path d="M196 238 L182 268 L228 240 Z" fill="#f2f7ea"/>
+    <rect x="136" y="156" width="150" height="10" rx="5" fill="#b9cdb4"/>
+    <rect x="136" y="178" width="116" height="10" rx="5" fill="#d4dfcc"/>
+    <rect x="136" y="200" width="86" height="10" rx="5" fill="#d4dfcc"/>
+  </g>
+
+  <!-- speech bubble right -->
+  <g class="bob-2" filter="url(#soft)">
+    <rect x="576" y="108" width="214" height="112" rx="24" fill="#c6ed87"/>
+    <path d="M704 218 L718 248 L672 220 Z" fill="#c6ed87"/>
+    <rect x="602" y="136" width="150" height="10" rx="5" fill="#2c6247" opacity=".55"/>
+    <rect x="602" y="158" width="118" height="10" rx="5" fill="#2c6247" opacity=".35"/>
+    <rect x="602" y="180" width="74" height="10" rx="5" fill="#2c6247" opacity=".35"/>
+  </g>
+
+  <!-- mic / waveform -->
+  <g class="wave" fill="#c6ed87" opacity=".9">
+    <rect x="420" y="246" width="6" height="26" rx="3"/>
+    <rect x="432" y="232" width="6" height="54" rx="3"/>
+    <rect x="444" y="216" width="6" height="86" rx="3"/>
+    <rect x="456" y="238" width="6" height="42" rx="3"/>
+    <rect x="468" y="206" width="6" height="106" rx="3"/>
+    <rect x="480" y="238" width="6" height="42" rx="3"/>
+  </g>
+  <circle cx="471" cy="332" r="26" fill="none" stroke="#c6ed87" stroke-opacity=".5"/>
+  <circle cx="471" cy="332" r="38" fill="none" stroke="#c6ed87" stroke-opacity=".22"/>
+
+  <!-- check card -->
+  <g class="bob" filter="url(#soft)">
+    <rect x="330" y="352" width="180" height="46" rx="23" fill="#0c2a22" opacity=".72"/>
+    <circle cx="360" cy="375" r="11" fill="#c6ed87"/>
+    <path d="M355 375 l4 4 7-9" stroke="#123f33" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="382" y="371" width="102" height="8" rx="4" fill="#c6ed87" opacity=".55"/>
+  </g>
+</svg>

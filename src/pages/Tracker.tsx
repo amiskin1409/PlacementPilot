@@ -7,24 +7,46 @@ function AppCard({
   item,
   statuses,
   busy,
+  dragging,
   onStatus,
   onNotes,
   onDelete,
+  onDragStart,
+  onDragEnd,
 }: {
   item: Application
   statuses: string[]
   busy: boolean
+  dragging: boolean
   onStatus: (item: Application, status: string) => Promise<void>
   onNotes: (item: Application, notes: string) => Promise<void>
   onDelete: (item: Application) => Promise<void>
+  onDragStart: (item: Application) => void
+  onDragEnd: () => void
 }) {
   const [notes, setNotes] = useState(item.notes)
   useEffect(() => setNotes(item.notes), [item.notes])
   return (
-    <article className="app-card">
-      <strong>{item.role}</strong>
+    <article className={`app-card ${dragging ? 'dragging' : ''}`}>
+      <div className="app-card-top">
+        <strong>{item.role}</strong>
+        <span
+          className="drag-handle"
+          draggable={!busy}
+          role="button"
+          tabIndex={0}
+          title="Drag to another column"
+          aria-label={`Drag ${item.company} to another column`}
+          onDragStart={(event) => {
+            event.dataTransfer.effectAllowed = 'move'
+            event.dataTransfer.setData('text/plain', item.id)
+            onDragStart(item)
+          }}
+          onDragEnd={onDragEnd}
+        >⠿</span>
+      </div>
       <small>{item.company} · {item.location ?? 'Location not set'}</small>
-      <select value={item.status} disabled={busy} onChange={(event) => void onStatus(item, event.target.value)}>
+      <select value={item.status} disabled={busy} aria-label={`Status for ${item.company}`} onChange={(event) => void onStatus(item, event.target.value)}>
         {statuses.map((status) => <option key={status} value={status}>{STATUS_LABELS[status] ?? status}</option>)}
       </select>
       <details>
@@ -45,6 +67,8 @@ export default function TrackerPage({ go, onChanged }: { go: (page: string) => v
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [over, setOver] = useState<string | null>(null)
 
   async function load() {
     const value = await api<Tracker>('tracker')
@@ -71,6 +95,21 @@ export default function TrackerPage({ go, onChanged }: { go: (page: string) => v
     }
   }
 
+  async function moveTo(item: Application, status: string) {
+    if (item.status === status) return
+    await act(async () => {
+      await api(`tracker/${item.id}`, 'PATCH', { status })
+      setNote(`${item.company} moved to ${STATUS_LABELS[status] ?? status}.`)
+    })
+  }
+
+  function drop(status: string) {
+    const item = data?.items.find((value) => value.id === dragId)
+    setDragId(null)
+    setOver(null)
+    if (item) void moveTo(item, status)
+  }
+
   if (error && !data) return <ErrorNote error={error} />
   if (!data) return <Loading label="Opening tracker…" />
 
@@ -82,7 +121,7 @@ export default function TrackerPage({ go, onChanged }: { go: (page: string) => v
         <div>
           <p className="eyebrow">APPLICATIONS</p>
           <h1>Track every move</h1>
-          <p className="lede">A simple pipeline from saved to offer. Update it after every recruiter message.</p>
+          <p className="lede">A simple pipeline from saved to offer. Drag a card between columns, or use its status menu on mobile.</p>
         </div>
         <button onClick={() => go('Jobs')}>Find jobs</button>
       </header>
@@ -101,12 +140,27 @@ export default function TrackerPage({ go, onChanged }: { go: (page: string) => v
 
       {total === 0 ? (
         <Empty title="Nothing tracked yet" action={<button onClick={() => go('Jobs')}>Browse matched jobs</button>}>
-          Applying from the Jobs page adds the opening here automatically.
+          Add an opening from the Jobs page, then move it through the pipeline as you apply.
         </Empty>
       ) : (
         <div className="kanban">
           {data.statuses.map((status) => (
-            <div className="kanban-column" key={status}>
+            <div
+              className={`kanban-column ${over === status ? 'drop-target' : ''}`}
+              key={status}
+              onDragOver={(event) => {
+                event.preventDefault()
+                event.dataTransfer.dropEffect = 'move'
+                if (over !== status) setOver(status)
+              }}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver(null)
+              }}
+              onDrop={(event) => {
+                event.preventDefault()
+                drop(status)
+              }}
+            >
               <header><strong>{STATUS_LABELS[status] ?? status}</strong><span>{data.counts[status] ?? 0}</span></header>
               {data.items.filter((item) => item.status === status).map((item) => (
                 <AppCard
@@ -114,10 +168,8 @@ export default function TrackerPage({ go, onChanged }: { go: (page: string) => v
                   item={item}
                   statuses={data.statuses}
                   busy={busy}
-                  onStatus={(target, next) => act(async () => {
-                    await api(`tracker/${target.id}`, 'PATCH', { status: next })
-                    setNote(`${target.company} moved to ${STATUS_LABELS[next] ?? next}.`)
-                  })}
+                  dragging={dragId === item.id}
+                  onStatus={(target, next) => moveTo(target, next)}
                   onNotes={(target, notes) => act(async () => {
                     await api(`tracker/${target.id}`, 'PATCH', { notes })
                     setNote('Note saved.')
@@ -127,9 +179,11 @@ export default function TrackerPage({ go, onChanged }: { go: (page: string) => v
                     await api(`tracker/${target.id}`, 'DELETE')
                     setNote('Application removed.')
                   })}
+                  onDragStart={(target) => setDragId(target.id)}
+                  onDragEnd={() => { setDragId(null); setOver(null) }}
                 />
               ))}
-              {data.counts[status] === 0 && <p className="column-empty">Empty</p>}
+              {data.counts[status] === 0 && <p className="column-empty">Drop a card here</p>}
             </div>
           ))}
         </div>

@@ -1,13 +1,46 @@
-import type { ReactNode } from 'react'
+import { useEffect, useId, useState, type CSSProperties, type ReactNode, type TouchEventHandler } from 'react'
 import type { Fields } from './api'
 import { scoreTone } from './api'
+
+function reducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+export function CountUp({ value, decimals = 0, duration = 900 }: { value: number; decimals?: number; duration?: number }) {
+  const [shown, setShown] = useState(reducedMotion() ? value : 0)
+
+  useEffect(() => {
+    if (reducedMotion()) {
+      setShown(value)
+      return
+    }
+    let frame = 0
+    const start = performance.now()
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration)
+      const eased = 1 - Math.pow(1 - progress, 3)
+      setShown(value * eased)
+      if (progress < 1) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [value, duration])
+
+  return <>{shown.toFixed(decimals)}</>
+}
 
 export function Ring({ score, size = 108, caption }: { score: number; size?: number; caption?: string }) {
   const radius = size / 2 - 8
   const circumference = 2 * Math.PI * radius
   const offset = circumference - (Math.min(100, Math.max(0, score)) / 100) * circumference
+  const style = {
+    width: size,
+    height: size,
+    '--circumference': circumference,
+    '--offset': offset,
+  } as CSSProperties
   return (
-    <div className={`ring ${scoreTone(score)}`} style={{ width: size, height: size }}>
+    <div className={`ring ${scoreTone(score)}`} style={style} role="img" aria-label={`${Math.round(score)} out of 100${caption ? ` ${caption}` : ''}`}>
       <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         <circle className="ring-track" cx={size / 2} cy={size / 2} r={radius} />
         <circle
@@ -16,11 +49,10 @@ export function Ring({ score, size = 108, caption }: { score: number; size?: num
           cy={size / 2}
           r={radius}
           strokeDasharray={circumference}
-          strokeDashoffset={offset}
         />
       </svg>
       <div className="ring-label">
-        <strong>{Math.round(score)}</strong>
+        <strong><CountUp value={score} /></strong>
         {caption && <small>{caption}</small>}
       </div>
     </div>
@@ -28,10 +60,104 @@ export function Ring({ score, size = 108, caption }: { score: number; size?: num
 }
 
 export function Bar({ value, label }: { value: number; label?: string }) {
+  const safe = Math.min(100, Math.max(0, value))
   return (
-    <div className="bar">
+    <div className="bar" role="progressbar" aria-valuenow={Math.round(safe)} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
       {label && <div className="bar-head"><span>{label}</span><b>{Math.round(value)}%</b></div>}
-      <div className="bar-track"><div className={`bar-fill ${scoreTone(value)}`} style={{ width: `${Math.min(100, Math.max(0, value))}%` }} /></div>
+      <div className="bar-track"><div className={`bar-fill ${scoreTone(value)}`} style={{ width: `${safe}%` }} /></div>
+    </div>
+  )
+}
+
+export function Sparkline({ values, label }: { values: number[]; label?: string }) {
+  const width = 320
+  const height = 76
+  const raw = useId()
+  const id = raw.replace(/[^a-zA-Z0-9]/g, '')
+  const series = values.length ? values : [0]
+  const x = (index: number) => (series.length === 1 ? width / 2 : (index / (series.length - 1)) * width)
+  const y = (value: number) => height - 7 - (Math.max(0, Math.min(100, value)) / 100) * (height - 18)
+  const line = series.map((value, index) => `${index ? 'L' : 'M'}${x(index).toFixed(1)},${y(value).toFixed(1)}`).join(' ')
+  const area = `${line} L${width},${height} L0,${height} Z`
+  const latest = series[series.length - 1]
+  const previous = series.length > 1 ? series[series.length - 2] : latest
+  const delta = Math.round(latest - previous)
+
+  return (
+    <div className="sparkline">
+      {label && (
+        <div className="sparkline-head">
+          <span>{label}</span>
+          <b>{Math.round(latest)}%</b>
+          {series.length > 1 && (
+            <em className={delta >= 0 ? 'up' : 'down'}>{delta >= 0 ? '▲' : '▼'} {Math.abs(delta)}</em>
+          )}
+        </div>
+      )}
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Score trend: ${series.map((value) => Math.round(value)).join(', ')} percent`}>
+        <defs>
+          <linearGradient id={`spark-${id}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--green)" stopOpacity=".32" />
+            <stop offset="100%" stopColor="var(--green)" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={area} fill={`url(#spark-${id})`} />
+        <path d={line} className="spark-line" pathLength={1} fill="none" stroke="var(--green)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        {series.map((value, index) => (
+          <circle key={index} cx={x(index)} cy={y(value)} r={index === series.length - 1 ? 4.5 : 2.6} fill={index === series.length - 1 ? 'var(--green)' : 'var(--card)'} stroke="var(--green)" strokeWidth="2" />
+        ))}
+      </svg>
+    </div>
+  )
+}
+
+export function Radar({ parts, score, size = 264 }: { parts: { label: string; score: number }[]; score: number; size?: number }) {
+  const cx = size / 2
+  const cy = size / 2
+  const radius = size * 0.31
+  const count = Math.max(3, parts.length)
+  const angle = (index: number) => -Math.PI / 2 + (2 * Math.PI * index) / count
+  const point = (index: number, distance: number) => {
+    const theta = angle(index)
+    return [cx + Math.cos(theta) * distance, cy + Math.sin(theta) * distance] as const
+  }
+  const polygon = (distance: number) => Array.from({ length: count }, (_, index) => point(index, distance).join(',')).join(' ')
+  const data = parts.map((part, index) => point(index, radius * Math.max(0.04, Math.min(1, part.score / 100))))
+
+  return (
+    <svg className="radar" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Readiness ${Math.round(score)} out of 100. ${parts.map((part) => `${part.label} ${Math.round(part.score)}`).join(', ')}.`}>
+      {[0.25, 0.5, 0.75, 1].map((scale) => (
+        <polygon key={scale} points={polygon(radius * scale)} fill="none" stroke="var(--line)" strokeWidth={scale === 1 ? 1.4 : 1} />
+      ))}
+      {Array.from({ length: count }, (_, index) => {
+        const [x, y] = point(index, radius)
+        return <line key={index} x1={cx} y1={cy} x2={x} y2={y} stroke="var(--line)" strokeWidth="1" />
+      })}
+      <polygon points={data.map((value) => value.join(',')).join(' ')} className="radar-data" />
+      {data.map(([x, y], index) => <circle key={index} cx={x} cy={y} r="3.4" className="radar-dot" />)}
+      <text x={cx} y={cy - 2} textAnchor="middle" className="radar-score"><CountUp value={score} /></text>
+      <text x={cx} y={cy + 18} textAnchor="middle" className="radar-caption">readiness</text>
+    </svg>
+  )
+}
+
+export function Confetti({ pieces = 30 }: { pieces?: number }) {
+  const colors = ['var(--lime)', 'var(--green)', '#b78324', '#f4f6ef']
+  return (
+    <div className="confetti" aria-hidden="true">
+      {Array.from({ length: pieces }, (_, index) => (
+        <span
+          key={index}
+          style={{
+            left: `${(index * 37) % 100}%`,
+            animationDelay: `${(index % 8) * 0.12}s`,
+            background: colors[index % colors.length],
+            width: index % 3 === 0 ? 5 : 8,
+            height: index % 4 === 0 ? 10 : 6,
+            transform: `rotate(${index * 23}deg)`,
+          }}
+        />
+      ))}
     </div>
   )
 }
@@ -46,15 +172,19 @@ export function Panel({
   actions,
   children,
   className = '',
+  onTouchStart,
+  onTouchEnd,
 }: {
   title?: string
   eyebrow?: string
   actions?: ReactNode
   children: ReactNode
   className?: string
+  onTouchStart?: TouchEventHandler<HTMLElement>
+  onTouchEnd?: TouchEventHandler<HTMLElement>
 }) {
   return (
-    <section className={`panel ${className}`}>
+    <section className={`panel ${className}`} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       {(title || eyebrow || actions) && (
         <header className="panel-head">
           <div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type TouchEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Role, Workspace } from './api'
 import { api } from './api'
@@ -70,11 +70,18 @@ function Auth({ onReady }: { onReady: (workspace: Workspace) => void }) {
     }
   }
 
+  function useDemo(address: string) {
+    setRegister(false)
+    setEmail(address)
+    setPassword('DemoPlacement123!')
+    setError('')
+  }
+
   return (
     <div className="auth">
       <section className="auth-intro">
         <Brand />
-        <div>
+        <div className="auth-copy">
           <p className="eyebrow">PLACEMENT READINESS</p>
           <h1>Stop sending<br />the same résumé.</h1>
           <p>Analyse the role, prove the gaps, practise under a timer and walk into the interview with a plan.</p>
@@ -84,6 +91,13 @@ function Auth({ onReady }: { onReady: (workspace: Workspace) => void }) {
             <li>Timed aptitude, technical and debugging tests</li>
             <li>Matched jobs and a live mock-interview partner</li>
           </ul>
+        </div>
+        <img className="auth-art" src="/illustrations/auth-hero.svg" alt="" aria-hidden="true" />
+        <div className="auth-proof">
+          <div><strong>6</strong><span>role packs</span></div>
+          <div><strong>66</strong><span>original questions</span></div>
+          <div><strong>13</strong><span>demo openings</span></div>
+          <div><strong>1</strong><span>honest score</span></div>
         </div>
         <small>Local demo · your résumé stays on this machine.</small>
       </section>
@@ -98,7 +112,15 @@ function Auth({ onReady }: { onReady: (workspace: Workspace) => void }) {
         <button type="button" className="quiet" onClick={() => { setRegister(!register); setError('') }}>
           {register ? 'Use an existing account' : 'Create an account'}
         </button>
-        <p className="fine-print">Demo accounts: asha@demo.local / dev@demo.local · DemoPlacement123!</p>
+        <div className="demo-row">
+          <button type="button" className="demo-chip" disabled={busy} onClick={() => useDemo('asha@demo.local')}>
+            <strong>Try Asha</strong><span>strong Java evidence</span>
+          </button>
+          <button type="button" className="demo-chip" disabled={busy} onClick={() => useDemo('dev@demo.local')}>
+            <strong>Try Dev</strong><span>learning gaps</span>
+          </button>
+        </div>
+        <p className="fine-print">Demo password: DemoPlacement123! · both accounts are local and private.</p>
       </form>
     </div>
   )
@@ -114,6 +136,7 @@ function App() {
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
   const [menu, setMenu] = useState(false)
+  const edge = useRef<{ x: number; y: number } | null>(null)
 
   const bump = useCallback(() => setRefresh((value) => value + 1), [])
 
@@ -158,6 +181,27 @@ function App() {
     if (analysisId) localStorage.setItem('pp_analysis', analysisId)
     else localStorage.removeItem('pp_analysis')
   }, [analysisId])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenu(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  function edgeStart(event: TouchEvent<HTMLDivElement>) {
+    const touch = event.touches[0]
+    if (touch && touch.clientX < 26) edge.current = { x: touch.clientX, y: touch.clientY }
+  }
+
+  function edgeEnd(event: TouchEvent<HTMLDivElement>) {
+    const start = edge.current
+    edge.current = null
+    const touch = event.changedTouches[0]
+    if (!start || !touch) return
+    if (touch.clientX - start.x > 55 && Math.abs(touch.clientY - start.y) < 50) setMenu(true)
+  }
 
   async function reloadWorkspace() {
     const next = await api<Workspace>('workspace')
@@ -218,6 +262,7 @@ function App() {
                     className={page === item.page ? 'nav-item active' : 'nav-item'}
                     disabled={disabled}
                     title={disabled ? 'Create a target first' : item.label}
+                    aria-current={page === item.page ? 'page' : undefined}
                     onClick={() => go(item.page)}
                   >
                     <span aria-hidden="true">{item.icon}</span>{item.label}
@@ -239,50 +284,59 @@ function App() {
         </div>
       </aside>
 
-      <div className="main">
+      {menu && <button className="nav-backdrop" aria-label="Close navigation" onClick={() => setMenu(false)} />}
+
+      <div className="main" onTouchStart={edgeStart} onTouchEnd={edgeEnd}>
         <header className="topbar">
-          <button className="menu-button" aria-label="Toggle navigation" onClick={() => setMenu(!menu)}>☰</button>
+          <button
+            className="menu-button"
+            aria-label={menu ? 'Close navigation' : 'Open navigation'}
+            aria-expanded={menu}
+            onClick={() => setMenu(!menu)}
+          >{menu ? '✕' : '☰'}</button>
           <div className="topbar-context">
             <small>{role?.name ?? 'Choose a role'}</small>
             <strong>{page}</strong>
           </div>
           <div className="topbar-actions">
-            <button className="quiet" onClick={() => go('Practice')}>Quick test</button>
-            <button onClick={() => go('Targets')}>New target</button>
+            <button className="quiet" onClick={() => go('Practice')}>⚡ Quick test</button>
+            <button onClick={() => go('Targets')}>＋ New target</button>
           </div>
         </header>
 
         <main className="content">
           {error && <p className="error" role="alert">{error}</p>}
 
-          {page === 'Dashboard' && (
-            <DashboardPage roles={roles} refresh={refresh} go={go} openAnalysis={openAnalysis} />
-          )}
-          {page === 'Profile' && (
-            <ProfilePage workspace={workspace} role={role} go={go} reload={async () => { await reloadWorkspace(); bump() }} />
-          )}
-          {page === 'Targets' && (
-            <TargetsPage
-              roles={roles}
-              workspace={workspace}
-              roleId={roleId}
-              onRoleChange={changeRole}
-              reload={reloadWorkspace}
-              openAnalysis={openAnalysis}
-            />
-          )}
-          {page === 'Analysis' && analysisId && (
-            <AnalysisPage id={analysisId} role={role} go={go} reloadWorkspace={reloadWorkspace} />
-          )}
-          {page === 'Roadmap' && (
-            <RoadmapPage analysisId={analysisId} roles={roles} roleId={roleId} go={go} />
-          )}
-          {page === 'Practice' && <PracticePage roleId={roleId} onFinished={bump} />}
-          {page === 'Interview' && (
-            <InterviewPage role={role} roles={roles} onRoleChange={changeRole} onChanged={bump} />
-          )}
-          {page === 'Jobs' && <JobsPage roles={roles} roleId={roleId} go={go} onTracked={bump} />}
-          {page === 'Tracker' && <TrackerPage go={go} onChanged={bump} />}
+          <div className="page-enter" key={`${page}:${analysisId ?? ''}`}>
+            {page === 'Dashboard' && (
+              <DashboardPage roles={roles} refresh={refresh} go={go} openAnalysis={openAnalysis} />
+            )}
+            {page === 'Profile' && (
+              <ProfilePage workspace={workspace} role={role} go={go} reload={async () => { await reloadWorkspace(); bump() }} />
+            )}
+            {page === 'Targets' && (
+              <TargetsPage
+                roles={roles}
+                workspace={workspace}
+                roleId={roleId}
+                onRoleChange={changeRole}
+                reload={reloadWorkspace}
+                openAnalysis={openAnalysis}
+              />
+            )}
+            {page === 'Analysis' && analysisId && (
+              <AnalysisPage id={analysisId} role={role} go={go} reloadWorkspace={reloadWorkspace} />
+            )}
+            {page === 'Roadmap' && (
+              <RoadmapPage analysisId={analysisId} roles={roles} roleId={roleId} go={go} />
+            )}
+            {page === 'Practice' && <PracticePage roleId={roleId} onFinished={bump} />}
+            {page === 'Interview' && (
+              <InterviewPage role={role} roles={roles} onRoleChange={changeRole} onChanged={bump} />
+            )}
+            {page === 'Jobs' && <JobsPage roles={roles} roleId={roleId} go={go} onTracked={bump} />}
+            {page === 'Tracker' && <TrackerPage go={go} onChanged={bump} />}
+          </div>
         </main>
       </div>
     </div>
