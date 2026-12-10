@@ -59,7 +59,7 @@ Set `DATABASE_URL` in `.env` for an existing server. Migration `backend.db` appl
 3. Open **Evidence**, choose **Confirm real experience** for REST APIs and enter something you could defend, such as “Built a REST endpoint to list overdue library loans.” Save. Required coverage becomes 100%. Approve the proposed statement on **Tailored résumé** and download the PDF; the new sentence stays selectable. Reopen the master to show it is unchanged.
 4. Open **Roadmap** and generate a plan. Move a step to **In progress** or **Done** and watch progress update on the dashboard.
 5. Open **Mock tests**, choose sections, start the timer and submit. Review the per-topic breakdown — weak topics feed the next roadmap generation.
-6. Open **Matched jobs**, filter by role and fit, save an opening, then **Apply on official site** to confirm the app only deep-links to the company and records the application.
+6. Open **Matched jobs**, filter by role and fit, save an opening, then **Apply on official site** to confirm the app only deep-links to the company. Use **Add to tracker** to record the role as saved; it becomes applied only after you submit on the company site.
 7. Open **Tracker**, move the application across the pipeline and add a note. Open **Live interview**, check the prep list and open incruit.online to book a demo.
 8. Sign out and repeat the same target as **Dev**, choosing **Mark as a learning need** for REST APIs. Required coverage stays at 66.7%, and reopening the analysis shows the decision persisted.
 
@@ -106,6 +106,10 @@ React 19 and TypeScript render the dashboard; FastAPI serves the API; SQLAlchemy
 
 Static content lives in `backend/catalog.py` (skills, aliases and related-skill credit) and `backend/data/` (`roles.json`, `questions.json`, `jobs.json`, `resources.json`). The question bank and demo jobs are original and curated; the app links to external practice and company pages instead of copying them. Job data is illustrative — always verify an opening on the company's official page.
 
+## Interface and motion
+
+The client uses an editorial green-and-cream design system built with plain CSS, SVG and small React hooks rather than a heavy animation library. The dashboard pairs an animated readiness radar with a six-signal breakdown and a practice-trend sparkline; sign-in and interview pages use hand-authored SVG scenes. Page changes stagger in, scores count up, rings and bars draw on mount, tracker cards can be dragged between stages, practice supports arrow keys and horizontal swipes, and the mobile sidebar closes with Escape, a backdrop tap or an edge swipe. All motion collapses under `prefers-reduced-motion`.
+
 ## Verification
 
 ```powershell
@@ -118,7 +122,9 @@ npm.cmd run build
 
 `backend.acceptance_v2` covers the new slice: role catalogue and insights, ATS checks, roadmap generation and progress, timed tests and scoring, job matching and saved jobs, the tracker, interview sessions, the dashboard, AI fallback and logout.
 
-Both suites use a temporary SQLite database by default. Set `PLACEMENT_TEST_DATABASE_URL` to a dedicated test PostgreSQL database to run them there. `npm.cmd run build` runs strict TypeScript checking and a production Vite build. A headless-browser smoke test can also walk every page; it is not committed because it needs Playwright.
+Both suites use a temporary SQLite database by default. Set `PLACEMENT_TEST_DATABASE_URL` to a dedicated test PostgreSQL database to run them there. `npm.cmd run build` runs strict TypeScript checking and a production Vite build.
+
+A headless Playwright smoke test walks the compiled client at desktop and mobile widths. It covers demo sign-in, the dashboard charts, the profile ATS preview, target analysis, roadmap generation, timed practice with keyboard and swipe navigation, matched-job tracking, kanban drag-and-drop, the interview illustration, the mobile sidebar with Escape and edge swipe, and reduced-motion rendering. It is not committed because it needs Playwright; run it against the demo server when verifying a UI change.
 
 ## Limits and honest boundaries
 
