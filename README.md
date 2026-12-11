@@ -4,9 +4,13 @@ A local, single-college career-readiness workspace for students preparing for pl
 
 Phase 1 began as a résumé–JD comparator. It is now a full vertical slice: analyse a role, see exactly which claims you can prove, turn the gaps into a study plan, test yourself under a server-enforced timer, find openings that fit, and practise with a human before the real interview.
 
+The Analysis page includes evidence-based readiness, a project-to-skill evidence view and a simulator for hypothetical keyword coverage. The Generative AI Engineer role is available in the existing role selector. Live interview includes local written-answer feedback.
+
+[Project report](docs/PROJECT_REPORT.md) · [Scoring methodology](docs/SCORING_METHODOLOGY.md) · [Verified tests](docs/TEST_REPORT.md) · [Implementation tracker](docs/IMPLEMENTATION_TRACKER.md)
+
 ## From upload to application
 
-1. Open **Prepare** and upload a text-based PDF or DOCX, or paste your résumé.
+1. Open **Prepare** and upload a text-based PDF, DOCX or TXT, or paste your résumé.
 2. Review the extracted sections. If the PDF parser missed a project, internship or metric, upload the supporting text or type it in **Add anything the parser missed**, then save.
 3. Choose a role template or enter a company notice and target name.
 4. Review the extracted requirements and select **Compare with my résumé**.
@@ -19,7 +23,7 @@ From the export screen, continue to the study plan, generate a roadmap, take a t
 
 - **Guided Prepare wizard** — add a résumé, pick a target and compare it with the evidence in three steps. The wizard replaces the old separate Master résumé and Targets pages; Analysis remains the results view and deep links still work.
 - **Ranked role fit** — every role pack is scored against the saved résumé, so the student sees “your résumé suits Data Scientist X%” across all packs and can switch the target in one click.
-- **Keyword fit plus evidence** - role fit is the share of the target's skills found in the full résumé text (the same thing a keyword-based ATS counts), weighted 3:1 for required versus preferred. Evidence is reported separately as proven (1), mentioned (0.5) or missing (0), so a listed skill can raise the keyword score without pretending it is proven in a project.
+- **Keyword fit plus evidence** - role fit is the share of the target's skills found in the full résumé text (the same thing a keyword-based ATS counts), weighted 3:1 for required versus preferred. Evidence is reported separately with levels 0–4 (none, listed, associated, demonstrated, detailed evidence) plus provenance, so a listed skill can raise the keyword score without pretending it is proven in a project.
 - **Explainable ATS heuristic** — a separate matching layer splits readiness into **Format/Parse** and **Keyword match against the target**, with a concrete fix for every failing check. It is clearly labelled a heuristic, not a real ATS.
 - **AI review with a rewritten résumé** — after comparing, the app lists plus points, negative points and specific edits, then builds a suggested résumé on screen and as a selectable-text PDF. It never invents employers, dates, metrics or technologies; coaching prompts stay in the review. The PDF preserves the résumé header and omits learning needs and editing instructions.
 - **Tailored résumé and PDF** — approve only edits that are true to your experience; the master never changes. The PDF keeps selectable text.
@@ -47,7 +51,7 @@ npm.cmd ci
 & '.\Start Placement Pilot.cmd'
 ```
 
-For live frontend development run `npm.cmd run dev` in a second terminal while the backend is running. Optional PostgreSQL configuration is in `.env.example` and `compose.yaml`.
+For live frontend development run `npm.cmd run dev` in a second terminal while the backend is running. Optional PostgreSQL configuration is in `.env.example` and `compose.yaml`. A multi-stage `Dockerfile` builds the client and serves it with FastAPI; `docker compose up --build` starts the app with PostgreSQL, though this path was not exercised in the local checkout.
 
 ## Optional AI configuration
 
@@ -102,7 +106,7 @@ Live results are cached in `imported_jobs`, appear only when **Include live jobs
 
 React 19 and TypeScript render the dashboard; FastAPI serves the API; SQLAlchemy runs parameterised queries against PostgreSQL, with SQLite as the local fallback using the same migrations and application logic. Passwords use a random salt and scrypt. An HTTP-only session cookie maps to an expiring hashed token, and every read, edit and download is scoped to the signed-in student. Revisions detect competing updates.
 
-**`backend/evidence.py`** contains the skill catalogue, alias normalisation, heading parser, evidence rules and edit proposals. The heading parser accepts common résumé headings in caps, with colons, or with the first item on the same line. A named skill in a specific project, experience or coursework activity earns 1 point; a mention alone earns 0.5; missing evidence earns 0. Required evidence is `100 × total points / distinct required skills`, and preferred evidence is computed independently. An empty group has no percentage. This original evidence score is unchanged by the newer matching layer.
+**`backend/evidence.py`** contains the heading parser, project grouping, evidence rules and edit proposals. The 365-entry versioned taxonomy (version 2) lives in backend/data/skills.json. The heading parser accepts common résumé headings in caps, with colons, or with the first item on the same line. A named skill in a specific project, experience or coursework activity earns 1 point; a mention alone earns 0.5; missing evidence earns 0. Required evidence is `100 × total points / distinct required skills`, and preferred evidence is computed independently. An empty group has no percentage. This original evidence score is unchanged by the newer matching layer.
 
 Role fit uses keyword presence across the complete résumé text, so a missed heading (common with two-column PDFs) does not hide a skill the student really has. Matching tolerates joined or lightly misspelled names (`postgresSQL`, `sqllite`) but never turns `NoSQL` into `SQL`. Required skills are weighted 75% and preferred 25%; if the notice specifies only one group, that group receives the full weight. Evidence coverage stays a separate, stricter number. The local ATS-style score averages the format checklist and the percentage of target keywords found in the reviewed résumé. With no target keywords, only format is scored. Commercial ATS products use private rules, so the app also lets the student store the scores from another checker and shows the difference.
 
@@ -110,7 +114,7 @@ Role fit uses keyword presence across the complete résumé text, so a missed he
 
 **`backend/main.py`** stores original text and reviewed sections, freezes the profile and target when an analysis is created, and records student decisions separately. Approved fact additions, suggested ordering and supported bullet edits are applied only when ReportLab generates the tailored PDF. Replacing a confirmation clears approval for its earlier wording.
 
-Static content lives in `backend/catalog.py` (skills, aliases and related-skill credit) and `backend/data/` (`roles.json` with 10 role packs, `questions.json` with 225 original questions, `jobs.json` with 53 curated openings, `resources.json`). **`backend/llm.py`** centralises the optional OpenAI-compatible call, and **`backend/job_sources.py`** normalises Adzuna/JSearch/Jooble responses when keys are present. The app links to external practice and company pages instead of copying them. Job data is illustrative — always verify an opening on the company's official page.
+Static content lives in `backend/catalog.py` (skills, aliases and related-skill credit) and `backend/data/` (`roles.json` with 37 role packs, `questions.json` with 225 original questions, `jobs.json` with 53 curated openings, `resources.json`). **`backend/llm.py`** centralises the optional OpenAI-compatible call, and **`backend/job_sources.py`** normalises Adzuna/JSearch/Jooble responses when keys are present. The app links to external practice and company pages instead of copying them. Job data is illustrative — always verify an opening on the company's official page.
 
 ## Interface and motion
 
@@ -131,7 +135,7 @@ npm.cmd run build
 
 `backend.acceptance_v3` covers the Prepare upgrade: ranked keyword-based role fit, the split format/keyword ATS with fix hints, heading parsing and full-text keyword fallback, adding a missing detail and editing an existing bullet, storing an external checker comparison, the review and rewritten résumé PDF, revision invalidation, unique unseen-first questions, the coding section and the live-jobs switch staying off without keys.
 
-All three suites use a temporary SQLite database by default and clear LLM/jobs keys so results are deterministic. Set `PLACEMENT_TEST_DATABASE_URL` to a dedicated test PostgreSQL database to run them there. `npm.cmd run build` runs strict TypeScript checking and a production Vite build.
+The acceptance suites use a temporary SQLite database by default. Run the focused tests with python -m unittest backend.test_career_analysis and the labelled evaluation with python -m backend.evaluate in the project virtual environment. Set `PLACEMENT_TEST_DATABASE_URL` to a dedicated test PostgreSQL database to run them there. `npm.cmd run build` runs strict TypeScript checking and a production Vite build.
 
 ## Limits and honest boundaries
 
@@ -140,7 +144,7 @@ All three suites use a temporary SQLite database by default and clear LLM/jobs k
 - The review and rewritten résumé are suggestions. Bracketed prompts must be replaced with facts the student can defend; the Review tab provides an upload-or-type box that appends or replaces the actual bullet before regenerating. The app never invents employers, dates, metrics or technologies.
 - Jobs are curated examples by default. A licensed live provider can be enabled with keys, but availability and freshness depend on that provider. PlacementPilot never scrapes LinkedIn or Naukri, opens official company pages and never submits applications for you.
 - The question bank is original. External coding practice is linked, not copied, and no user code is executed. A test draws without replacement; once a section's unseen pool is exhausted, older questions are reused.
-- The app is intended for a local personal workspace. Public deployment needs environment-specific secret management, HTTPS, secure cookies, authentication abuse controls and operational review.
+- The app is intended for a local personal workspace. Public deployment needs environment-specific secret management, HTTPS, secure cookies, shared authentication abuse controls for multiple workers and operational review.
 - The incruit.online integration is currently a deep link, prep checklist and session log. A deeper integration needs an API or agreed embed from the platform owner.
 
 ## Portfolio description

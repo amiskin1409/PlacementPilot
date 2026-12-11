@@ -1,0 +1,22 @@
+name: PlacementPilot checks
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: python -m pip install -r requirements.lock.txt
+      - run: npm ci
+      - run: npm run build
+      - run: python -m unittest backend.test_career_analysis
+      - run: python -m backend.acceptance
+      - run: python -m backend.acceptance_v2
+      - run: python -m backend.acceptance_v3
+      - run: python -m backend.evaluate
