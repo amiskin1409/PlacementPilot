@@ -6,22 +6,23 @@ an OpenAI-compatible endpoint (OPENAI_API_KEY / LLM_BASE_URL).
 from __future__ import annotations
 
 import re
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from .. import llm
-from ..catalog import role as role_pack
+from ..deps import student
 from ..evidence import ACTION
+from ..metrics import METRIC
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
 WEAK = re.compile(r"^(worked on|helped( to)?|participated in|involved in|responsible for|was part of)\b", re.I)
-METRIC = re.compile(r"(\d+(?:\.\d+)?\s?%|\b\d{2,}\b|₹|\$)", re.I)
 
 
 class PolishRequest(BaseModel):
-    lines: list[str] = Field(min_length=1, max_length=12)
+    lines: list[Annotated[str, Field(min_length=1, max_length=4000)]] = Field(min_length=1, max_length=12)
     role: str = "software-engineer"
 
 
@@ -58,23 +59,12 @@ def rule_suggestions(lines: list[str]) -> list[dict]:
 
 
 def llm_suggestions(lines: list[str], role: str) -> list[dict] | None:
-    pack = role_pack(role)
-    role_name = pack["name"] if pack else role
-    prompt = (
-        f"You rewrite résumé bullets for a {role_name} application. "
-        "Never invent facts, metrics, employers or technologies. "
-        "Only tighten wording, start with an action verb and preserve meaning. "
-        "Return JSON: {\"suggestions\":[{\"before\":\"...\",\"after\":\"...\",\"note\":\"...\"}]}. "
-        "Keep the same order and one entry per input bullet.\n\nBullets:\n"
-        + "\n".join(f"- {line}" for line in lines)
-    )
-    data = llm.chat_json(
-        "You are a careful résumé editor. Never fabricate experience.", prompt
-    )
-    suggestions = (data or {}).get("suggestions")
-    if isinstance(suggestions, list) and suggestions:
-        return suggestions
-    return None
+    suggestions = rule_suggestions(lines)
+    choices = llm.choose_wording(lines, [item["after"] for item in suggestions])
+    if choices is None:
+        return None
+    return [{**item, "after": choice, "changed": choice != item["before"]}
+            for item, choice in zip(suggestions, choices)]
 
 
 @router.get("/status")
@@ -84,7 +74,7 @@ def status():
 
 
 @router.post("/polish")
-def polish(body: PolishRequest):
+def polish(body: PolishRequest, u=Depends(student)):
     suggestions = llm_suggestions(body.lines, body.role)
     if suggestions:
         return {"provider": "llm", "suggestions": suggestions}

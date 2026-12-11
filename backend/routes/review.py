@@ -5,6 +5,7 @@ invalidates the old review automatically.
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import time
@@ -15,15 +16,22 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
-from .. import match, review
+from .. import llm, match, review
+from ..catalog import TAXONOMY
 from ..db import engine
 from ..deps import owned_analysis, query, student
 
 router = APIRouter(prefix="/api", tags=["review"])
 
 CONTENT_ORDER = [
-    "summary", "skills", "projects", "experience", "education", "achievements",
+    "summary", "skills", "projects", "experience", "education", "achievements", "other",
 ]
+
+
+def review_version():
+    config = llm.settings()
+    identity = (config["base"] + "|" + config["model"]).encode()
+    return [5, TAXONOMY["version"], config["provider"], hashlib.sha256(identity).hexdigest()[:16]]
 
 
 def _role_name(snapshot: dict) -> str:
@@ -33,19 +41,15 @@ def _role_name(snapshot: dict) -> str:
 def _build(db, analysis_id: str, owner: str, snapshot: dict, revision: int) -> dict:
     insight = match.insights(snapshot)
     payload = review.build_review(snapshot, insight, _role_name(snapshot))
-    payload["format_version"] = 4
+    payload["format_version"] = review_version()
     payload["revision"] = revision
     now = int(time.time())
     query(
         db,
-        "DELETE FROM analysis_reviews WHERE analysis=:analysis AND revision=:revision",
-        analysis=analysis_id,
-        revision=revision,
-    )
-    query(
-        db,
         "INSERT INTO analysis_reviews (analysis,student,revision,provider,payload,created) "
-        "VALUES (:analysis,:student,:revision,:provider,:payload,:created)",
+        "VALUES (:analysis,:student,:revision,:provider,:payload,:created) "
+        "ON CONFLICT(analysis,revision) DO UPDATE SET provider=excluded.provider, "
+        "payload=excluded.payload, created=excluded.created",
         analysis=analysis_id,
         student=owner,
         revision=revision,
@@ -65,7 +69,7 @@ def _cached(analysis_id: str, owner: str, revision: int, db) -> dict | None:
         revision=revision,
     ).mappings().first()
     payload = json.loads(row["payload"]) if row else {}
-    return payload if payload.get("format_version") == 4 else None
+    return payload if payload.get("format_version") == review_version() else None
 
 
 @router.get("/analyses/{analysis_id}/review")

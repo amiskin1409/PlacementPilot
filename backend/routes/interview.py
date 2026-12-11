@@ -1,13 +1,15 @@
 """Mock-interview preparation and integration with the partner platform."""
 import json
 import os
+import re
 import time
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from .. import match
+from .. import evidence, match
+from ..metrics import METRIC
 from ..catalog import role as role_pack
 from ..db import engine
 from ..deps import query, student
@@ -71,6 +73,9 @@ def prep(profile: dict, role_id: str, pack: dict) -> dict:
     gaps = []
     if profile:
         insight = match.role_fit(profile, role_id)
+        for project in insight.get("project_evidence", [])[:2]:
+            edge = project["evidence"][0]
+            questions.append(f"Where did {edge['skill']} fit in {project['title']}, and how did you check the result?")
         gaps = [row["skill"] for row in insight.get("gaps", [])[:4]]
         for skill in gaps:
             questions.append(f"How would you get productive with {skill} in your first month?")
@@ -95,6 +100,26 @@ def interview(role: str = "software-engineer", u=Depends(student)):
     with engine.connect() as db:
         history = sessions(db, u["id"])
     return {**prep(profile, pack["id"], pack), "sessions": history}
+
+
+class DrillAnswer(BaseModel):
+    answer: str = Field(min_length=10, max_length=4000)
+
+
+@router.post("/interview/feedback")
+def drill_feedback(body: DrillAnswer, u=Depends(student)):
+    answer = body.answer.strip()
+    if len(answer) < 10:
+        raise HTTPException(422, "Describe your example in at least ten characters.")
+    signals = [
+        ("Context", bool(re.search(r"\b(?:when|while|during|goal|problem|task|needed)\b", answer, re.I)),
+         "Describe the situation and what you needed to achieve."),
+        ("Action", bool(evidence.ACTION.search(answer)), "Explain one action you personally took."),
+        ("Outcome", bool(METRIC.search(answer) or re.search(r"\b(?:result|enabled|resolved|prevented)\b", answer, re.I)),
+         "Explain the observed outcome and how you checked it."),
+    ]
+    return {"signals": [label for label, present, _ in signals if present],
+            "suggestions": [hint for _, present, hint in signals if not present]}
 
 
 @router.post("/interview/sessions")

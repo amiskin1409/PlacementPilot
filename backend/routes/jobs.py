@@ -138,7 +138,10 @@ def refresh_live(body: RefreshRequest, u=Depends(student)):
     pack = role_pack(body.role_id)
     if not pack:
         raise HTTPException(404, "Unknown role.")
-    jobs = job_sources.fetch(pack["name"], body.role_id, body.location)
+    try:
+        jobs = job_sources.fetch(pack["name"], body.role_id, body.location)
+    except job_sources.JobProviderError:
+        raise HTTPException(503, "Live listings are unavailable. Retry later or browse curated jobs.") from None
     now = int(time.time())
     with engine.begin() as db:
         for job in jobs:

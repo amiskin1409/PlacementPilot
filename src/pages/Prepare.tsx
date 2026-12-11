@@ -235,11 +235,11 @@ export default function PreparePage({
             </p>
             <div className="grid-2">
               <label className="dropzone">
-                <span>Upload PDF or DOCX</span>
+                <span>Upload PDF, DOCX or TXT</span>
                 <small>Text-based files up to 5 MB. Scanned images cannot be read.</small>
                 <input
                   type="file"
-                  accept=".pdf,.docx"
+                  accept=".pdf,.docx,.txt"
                   disabled={busy}
                   onChange={(event) => {
                     const file = event.target.files?.[0]

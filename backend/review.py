@@ -12,7 +12,7 @@ import time
 from . import evidence, llm
 from .catalog import mentions
 
-METRIC = re.compile(r"(\d+(?:\.\d+)?\s?%|\b\d{2,}\b|₹|\$|\busers?\b|\brequests?\b)", re.I)
+from .metrics import METRIC
 CLEAN_OPEN = re.compile(r"^I\s+(?=(?:built|created|designed|implemented|tested|deployed|developed|wrote)\b)", re.I)
 
 PLACEHOLDER = "[your result — e.g. 30% faster, 500 users]"
@@ -184,26 +184,27 @@ def build_review(snapshot: dict, insight: dict, role_name: str = "selected role"
         if skill in proven and not mentions(skill, existing):
             skills.append(skill)
 
-    projects = [_tidy(line)[0] for line in (sections.get("projects", []) or [])]
+    projects = list(sections.get("projects", []) or [])
     for decision in decisions.values():
         if decision.get("kind") == "confirmed" and decision.get("detail"):
-            projects.append(_tidy(decision["detail"])[0])
+            projects.append(decision["detail"])
 
     rewritten = {
         "title": f"{role_name} — suggested résumé",
         "summary": summary,
         "skills": skills,
-        "projects": projects,
+        "projects": [_tidy(line)[0] for line in projects],
         "experience": [_tidy(line)[0] for line in (sections.get("experience", []) or [])],
         "education": [line for line in (sections.get("education", []) or []) if str(line).strip()],
         "achievements": [line for line in (sections.get("achievements", []) or []) if str(line).strip()],
+        "other": list(sections.get("other", [])),
         "to_learn": missing,
     }
 
     provider = "rules"
     notes = ["Suggested draft — verify every line before you use it."]
     if llm.settings()["enabled"]:
-        enhanced = _llm_rewrite(rewritten, required, role_name)
+        enhanced = _llm_rewrite({"projects": projects, "experience": sections.get("experience", [])}, rewritten)
         if enhanced:
             for key, value in enhanced.items():
                 if value:
@@ -223,27 +224,12 @@ def build_review(snapshot: dict, insight: dict, role_name: str = "selected role"
     }
 
 
-def _llm_rewrite(rewritten: dict, required: list[str], role_name: str) -> dict | None:
-    prompt = (
-        f"Improve this student résumé draft for a {role_name} application. "
-        "Rules: never invent employers, dates, metrics or technologies; keep every "
-        "bracketed placeholder unchanged; keep the student's facts intact; "
-        f"required skills are {', '.join(required) or 'not specified'}. "
-        "Return JSON with string arrays for summary, skills, projects, experience, "
-        "education and achievements. Do not return anything else.\n\nDraft:\n"
-        + "\n".join(f"{key}: {value}" for key, value in rewritten.items())
-    )
-    data = llm.chat_json(
-        "You are a careful résumé editor. Never fabricate experience.", prompt
-    )
-    if not data:
-        return None
-    allowed = ("projects", "experience")
+def _llm_rewrite(original: dict, rewritten: dict) -> dict | None:
     out = {}
-    for key in allowed:
-        value = data.get(key)
-        if isinstance(value, list) and all(isinstance(item, str) for item in value):
-            cleaned = [item.strip() for item in value if item.strip()]
-            if cleaned:
-                out[key] = cleaned
+    for key in ("projects", "experience"):
+        lines = original.get(key, [])
+        edits = rewritten[key]
+        result = llm.choose_wording(lines, edits)
+        if result:
+            out[key] = result
     return out or None

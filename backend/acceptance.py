@@ -81,6 +81,34 @@ def run():
     c.drawString(36,720,"Sample Resume")
     c.save()
     assert "Sample Resume" in check(a.post("/api/upload",files={"file":("cv.pdf",buf.getvalue())}))["raw"]
+    buf = io.BytesIO()
+    columns = canvas.Canvas(buf)
+    for x, y, line in [(36, 720, "Technical skills"), (310, 720, "Projects"),
+                       (36, 700, "Python"), (310, 700, "Campus tracker"),
+                       (36, 680, "SQL"), (310, 680, "Built a Python tracker for a library.")]:
+        columns.drawString(x, y, line)
+    columns.save()
+    parsed = check(a.post("/api/upload", files={"file": ("columns.pdf", buf.getvalue())}))
+    assert parsed["sections"]["skills"] == ["Python", "SQL"]
+    assert parsed["sections"]["projects"] == ["Campus tracker", "Built a Python tracker for a library."]
+    # A narrow left sidebar starts lower than the main column. The PDF stream
+    # interleaves them and the centered name sits above both.
+    buf = io.BytesIO()
+    columns = canvas.Canvas(buf)
+    for x, y, line in [(240, 770, "Synthetic Applicant"), (196, 730, "Projects"),
+                       (32, 704, "Technical Skills"), (196, 700, "Campus tracker"),
+                       (32, 682, "SQL"), (196, 680, "Built a Python tracker for a library."),
+                       (32, 658, "Git")]:
+        columns.drawString(x, y, line)
+    columns.save()
+    parsed = check(a.post("/api/upload", files={"file": ("sidebar.pdf", buf.getvalue())}))
+    assert parsed["sections"]["summary"] == ["Synthetic Applicant"]
+    assert parsed["sections"]["skills"] == ["SQL", "Git"]
+    assert parsed["sections"]["projects"] == ["Campus tracker", "Built a Python tracker for a library."]
+    free_form = check(a.post("/api/parse/target", json={"raw": "Python is required, but Docker is a plus."}))
+    assert free_form["required"] == ["Python"] and free_form["preferred"] == ["Docker"]
+    plain = check(a.post("/api/upload", files={"file": ("cv.txt", b"Skills: Python")}))
+    assert plain["sections"]["skills"] == ["Python"]
     for client in (a,b):
         check(client.post("/api/logout"))
         assert client.get("/api/workspace").status_code==401

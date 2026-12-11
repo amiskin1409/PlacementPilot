@@ -38,11 +38,13 @@ def _weeks_until(target_date: str | None) -> int | None:
     return max(1, math.ceil(days / 7)) if days >= 0 else 0
 
 
-def _project_for(skill: str, pack: dict | None) -> dict:
+def _project_for(skill: str, pack: dict | None, target_gaps: set[str]) -> dict:
     if pack:
-        for idea in pack.get("projectIdeas", []):
-            if skill in idea.get("skills", []):
-                return {"title": idea["title"], "brief": idea["brief"]}
+        candidates = [idea for idea in pack.get("projectIdeas", []) if skill in idea.get("skills", [])]
+        if candidates:
+            idea = max(candidates, key=lambda item: len(target_gaps.intersection(item["skills"])))
+            return {"title": idea["title"], "brief": idea["brief"],
+                    "target_skills": sorted(target_gaps.intersection(idea["skills"]))}
     return {
         "title": f"Mini project using {skill}",
         "brief": f"Build a small, working feature that uses {skill} and record one measurable result.",
@@ -58,6 +60,7 @@ def generate(insight: dict, role_id: str, hours_per_week: int = 8, target_date: 
     gaps.sort(key=lambda gap: (0 if gap["skill"] in required else 1, priority_order.get(gap["skill"], 99)))
 
     steps, total = [], 0
+    target_gaps = {gap["skill"] for gap in gaps}
     for index, gap in enumerate(gaps):
         skill = gap["skill"]
         items = resources().get(skill) or fallback_resources(skill)
@@ -77,7 +80,7 @@ def generate(insight: dict, role_id: str, hours_per_week: int = 8, target_date: 
                 "estimated_hours": hours,
                 "week": max(1, math.ceil(total / hours_per_week)),
                 "resources": items,
-                "project": _project_for(skill, pack),
+                "project": _project_for(skill, pack, target_gaps),
                 "checkpoint": f"Ship the mini project, then add one truthful bullet proving {skill}.",
                 "status": "todo",
             }

@@ -56,6 +56,8 @@ export type Analysis = {
 }
 
 export type InsightRow = {
+  project?: string
+  identity: { id: string; status: string; version: number }
   skill: string
   category: string
   exact: number
@@ -65,6 +67,9 @@ export type InsightRow = {
   present: boolean
   listed: boolean
   strength: 'strong' | 'demonstrated' | 'claimed' | 'related' | 'missing'
+  level: number
+  level_label: string
+  verification: 'source text' | 'student confirmed' | 'none'
   excerpt: string
   source: string
   why: string
@@ -92,6 +97,12 @@ export type ATS = {
 }
 
 export type Insights = {
+  project_evidence: { title: string; evidence: { skill: string; excerpt: string; kind: string }[] }[]
+  readiness: number | null
+  readiness_insufficient: boolean
+  readiness_components: { label: string; score: number; weight: number; original_weight: number }[]
+  unknown_requirements: string[]
+  alternative_groups: string[]
   role_fit: number
   required_score: number | null
   preferred_score: number | null
@@ -145,6 +156,7 @@ export type RewrittenResume = {
   experience: string[]
   education: string[]
   achievements: string[]
+  other?: string[]
   to_learn: string[]
 }
 export type Review = {

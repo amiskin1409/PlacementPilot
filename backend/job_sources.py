@@ -102,6 +102,10 @@ def _normalize(provider: str, item: dict, role_id: str) -> dict | None:
     }
 
 
+class JobProviderError(Exception):
+    """External job listings could not be retrieved."""
+
+
 def fetch(role: str, role_id: str, location: str = "", limit: int = 20) -> list[dict]:
     cfg = config()
     if not cfg["enabled"]:
@@ -149,8 +153,8 @@ def fetch(role: str, role_id: str, location: str = "", limit: int = 20) -> list[
             )
             response.raise_for_status()
             items = response.json().get("jobs", [])
-    except Exception:
-        return []
+    except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
+        raise JobProviderError("Live job provider unavailable.") from exc
     jobs = []
     for item in items:
         normalized = _normalize(provider, item, role_id)

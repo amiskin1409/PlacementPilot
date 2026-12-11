@@ -2,10 +2,16 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 
 load_dotenv()
 engine = create_engine(os.getenv("DATABASE_URL", "sqlite:///" + (Path(__file__).resolve().parent.parent / "placement-local.db").as_posix()))
+
+
+if engine.dialect.name == "sqlite":
+    @event.listens_for(engine, "connect")
+    def enable_foreign_keys(connection, _):
+        connection.execute("PRAGMA foreign_keys = ON")
 
 
 def migrate():

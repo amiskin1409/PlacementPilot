@@ -119,5 +119,898 @@
       {"title": "Placement funnel analysis", "skills": ["SQL", "Excel", "Data Visualization", "Communication"], "brief": "Measure drop-off at each stage and recommend one intervention with numbers."},
       {"title": "KPI dashboard", "skills": ["Power BI", "SQL", "Data Analysis", "Statistics"], "brief": "Define five KPIs, build one dashboard and explain the caveats in a short note."}
     ]
+  },
+  "generative-ai-engineer": {
+    "name": "Generative AI Engineer",
+    "summary": "Build retrieval and generation workflows and evaluate their output against source material.",
+    "required": ["Python", "Retrieval-Augmented Generation", "Embeddings", "LLM Evaluation"],
+    "preferred": ["FastAPI", "FAISS", "LangChain", "LangGraph", "Docker"],
+    "keywords": ["generative ai", "rag engineer", "llm engineer"],
+    "interviewTopics": ["Chunking", "Retrieval evaluation", "Grounding", "Provider failures"],
+    "projectIdeas": [{"title":"Evaluate a handbook assistant","skills":["Python","Retrieval-Augmented Generation","FAISS","LLM Evaluation"],"brief":"Index a public handbook and write ten labelled questions. Compare retrieval settings and report citation errors."}]
+  },
+  "backend-developer": {
+    "name": "Backend Developer",
+    "summary": "Handle concurrent bookings and verify that a room cannot be reserved twice.",
+    "required": [
+      "REST APIs",
+      "Database Design",
+      "Testing"
+    ],
+    "preferred": [
+      "FastAPI",
+      "Redis",
+      "Docker"
+    ],
+    "keywords": [
+      "backend developer"
+    ],
+    "interviewTopics": [
+      "REST APIs",
+      "Database Design",
+      "Testing"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Build a reservation API",
+        "skills": [
+          "REST APIs",
+          "Database Design",
+          "Testing",
+          "FastAPI"
+        ],
+        "brief": "Handle concurrent bookings and verify that a room cannot be reserved twice."
+      }
+    ]
+  },
+  "python-developer": {
+    "name": "Python Developer",
+    "summary": "Parse a public dataset, report invalid records and test edge cases.",
+    "required": [
+      "Python",
+      "Testing",
+      "Git"
+    ],
+    "preferred": [
+      "FastAPI",
+      "SQL",
+      "Pytest"
+    ],
+    "keywords": [
+      "python developer"
+    ],
+    "interviewTopics": [
+      "Python",
+      "Testing",
+      "Git"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Build a dataset validator",
+        "skills": [
+          "Python",
+          "Testing",
+          "Git",
+          "FastAPI"
+        ],
+        "brief": "Parse a public dataset, report invalid records and test edge cases."
+      }
+    ]
+  },
+  "mobile-developer": {
+    "name": "Mobile Developer",
+    "summary": "Persist reading progress and reconcile it when connectivity returns.",
+    "required": [
+      "Mobile Application Architecture",
+      "Testing",
+      "Git"
+    ],
+    "preferred": [
+      "Flutter",
+      "React Native",
+      "Swift"
+    ],
+    "keywords": [
+      "mobile developer"
+    ],
+    "interviewTopics": [
+      "Mobile Application Architecture",
+      "Testing",
+      "Git"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Create an offline reading list",
+        "skills": [
+          "Mobile Application Architecture",
+          "Testing",
+          "Git",
+          "Flutter"
+        ],
+        "brief": "Persist reading progress and reconcile it when connectivity returns."
+      }
+    ]
+  },
+  "android-developer": {
+    "name": "Android Developer",
+    "summary": "Store schedules locally and test recovery after an app restart.",
+    "required": [
+      "Android",
+      "Kotlin",
+      "Mobile Application Architecture"
+    ],
+    "preferred": [
+      "Jetpack Compose",
+      "SQLite",
+      "Testing"
+    ],
+    "keywords": [
+      "android developer"
+    ],
+    "interviewTopics": [
+      "Android",
+      "Kotlin",
+      "Mobile Application Architecture"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Build a campus timetable",
+        "skills": [
+          "Android",
+          "Kotlin",
+          "Mobile Application Architecture",
+          "Jetpack Compose"
+        ],
+        "brief": "Store schedules locally and test recovery after an app restart."
+      }
+    ]
+  },
+  "ai-engineer": {
+    "name": "AI Engineer",
+    "summary": "Build a baseline and report errors by intent on a held-out sample.",
+    "required": [
+      "Python",
+      "Machine Learning",
+      "Model Evaluation"
+    ],
+    "preferred": [
+      "PyTorch",
+      "FastAPI",
+      "Docker"
+    ],
+    "keywords": [
+      "ai engineer"
+    ],
+    "interviewTopics": [
+      "Python",
+      "Machine Learning",
+      "Model Evaluation"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Compare intent classifiers",
+        "skills": [
+          "Python",
+          "Machine Learning",
+          "Model Evaluation",
+          "PyTorch"
+        ],
+        "brief": "Build a baseline and report errors by intent on a held-out sample."
+      }
+    ]
+  },
+  "applied-ai-engineer": {
+    "name": "Applied AI Engineer",
+    "summary": "Compare a classifier with routing rules and review incorrectly assigned tickets.",
+    "required": [
+      "Python",
+      "Model Evaluation",
+      "API Design"
+    ],
+    "preferred": [
+      "Machine Learning",
+      "FastAPI",
+      "Model Monitoring"
+    ],
+    "keywords": [
+      "applied ai engineer"
+    ],
+    "interviewTopics": [
+      "Python",
+      "Model Evaluation",
+      "API Design"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Evaluate a ticket router",
+        "skills": [
+          "Python",
+          "Model Evaluation",
+          "API Design",
+          "Machine Learning"
+        ],
+        "brief": "Compare a classifier with routing rules and review incorrectly assigned tickets."
+      }
+    ]
+  },
+  "agentic-ai-engineer": {
+    "name": "Agentic AI Engineer",
+    "summary": "Use a bounded workflow with read-only tools and test how it handles unavailable sources.",
+    "required": [
+      "Python",
+      "Tool Calling",
+      "Agent Orchestration"
+    ],
+    "preferred": [
+      "LangGraph",
+      "Agent Evaluation",
+      "Human-in-the-Loop"
+    ],
+    "keywords": [
+      "agentic ai engineer"
+    ],
+    "interviewTopics": [
+      "Python",
+      "Tool Calling",
+      "Agent Orchestration"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Build a reading-list assistant",
+        "skills": [
+          "Python",
+          "Tool Calling",
+          "Agent Orchestration",
+          "LangGraph"
+        ],
+        "brief": "Use a bounded workflow with read-only tools and test how it handles unavailable sources."
+      }
+    ]
+  },
+  "llm-engineer": {
+    "name": "LLM Engineer",
+    "summary": "Compare two inference settings on the same prompts and record latency and output quality.",
+    "required": [
+      "Python",
+      "Large Language Models",
+      "LLM Evaluation"
+    ],
+    "preferred": [
+      "Fine-Tuning",
+      "Quantization",
+      "Model Serving"
+    ],
+    "keywords": [
+      "llm engineer"
+    ],
+    "interviewTopics": [
+      "Python",
+      "Large Language Models",
+      "LLM Evaluation"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Evaluate a local language model",
+        "skills": [
+          "Python",
+          "Large Language Models",
+          "LLM Evaluation",
+          "Fine-Tuning"
+        ],
+        "brief": "Compare two inference settings on the same prompts and record latency and output quality."
+      }
+    ]
+  },
+  "rag-engineer": {
+    "name": "RAG Engineer",
+    "summary": "Label relevant passages and compare lexical retrieval with embedding search.",
+    "required": [
+      "Python",
+      "Retrieval-Augmented Generation",
+      "Embeddings"
+    ],
+    "preferred": [
+      "FAISS",
+      "Reranking",
+      "Retrieval Evaluation"
+    ],
+    "keywords": [
+      "rag engineer"
+    ],
+    "interviewTopics": [
+      "Python",
+      "Retrieval-Augmented Generation",
+      "Embeddings"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Benchmark handbook search",
+        "skills": [
+          "Python",
+          "Retrieval-Augmented Generation",
+          "Embeddings",
+          "FAISS"
+        ],
+        "brief": "Label relevant passages and compare lexical retrieval with embedding search."
+      }
+    ]
+  },
+  "ai-research-intern": {
+    "name": "AI Research Intern",
+    "summary": "Fix a data split and compare two baselines with a documented error analysis.",
+    "required": [
+      "Python",
+      "Statistics",
+      "Model Evaluation"
+    ],
+    "preferred": [
+      "PyTorch",
+      "Experiment Tracking",
+      "Deep Learning"
+    ],
+    "keywords": [
+      "ai research intern"
+    ],
+    "interviewTopics": [
+      "Python",
+      "Statistics",
+      "Model Evaluation"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Reproduce a model comparison",
+        "skills": [
+          "Python",
+          "Statistics",
+          "Model Evaluation",
+          "PyTorch"
+        ],
+        "brief": "Fix a data split and compare two baselines with a documented error analysis."
+      }
+    ]
+  },
+  "nlp-engineer": {
+    "name": "NLP Engineer",
+    "summary": "Evaluate entity extraction on manually labelled sample messages.",
+    "required": [
+      "Python",
+      "NLP",
+      "Model Evaluation"
+    ],
+    "preferred": [
+      "Transformers",
+      "spaCy",
+      "PyTorch"
+    ],
+    "keywords": [
+      "nlp engineer"
+    ],
+    "interviewTopics": [
+      "Python",
+      "NLP",
+      "Model Evaluation"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Tag support requests",
+        "skills": [
+          "Python",
+          "NLP",
+          "Model Evaluation",
+          "Transformers"
+        ],
+        "brief": "Evaluate entity extraction on manually labelled sample messages."
+      }
+    ]
+  },
+  "computer-vision-engineer": {
+    "name": "Computer Vision Engineer",
+    "summary": "Measure class-specific errors and evaluate the effect of lighting changes.",
+    "required": [
+      "Python",
+      "Computer Vision",
+      "Model Evaluation"
+    ],
+    "preferred": [
+      "OpenCV",
+      "PyTorch",
+      "Transfer Learning"
+    ],
+    "keywords": [
+      "computer vision engineer"
+    ],
+    "interviewTopics": [
+      "Python",
+      "Computer Vision",
+      "Model Evaluation"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Classify household objects",
+        "skills": [
+          "Python",
+          "Computer Vision",
+          "Model Evaluation",
+          "OpenCV"
+        ],
+        "brief": "Measure class-specific errors and evaluate the effect of lighting changes."
+      }
+    ]
+  },
+  "data-engineer": {
+    "name": "Data Engineer",
+    "summary": "Load public records twice and verify retries do not introduce duplicates.",
+    "required": [
+      "SQL",
+      "ETL",
+      "Data Pipelines"
+    ],
+    "preferred": [
+      "Kafka",
+      "Airflow",
+      "PySpark"
+    ],
+    "keywords": [
+      "data engineer"
+    ],
+    "interviewTopics": [
+      "SQL",
+      "ETL",
+      "Data Pipelines"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Build an incremental ingestion job",
+        "skills": [
+          "SQL",
+          "ETL",
+          "Data Pipelines",
+          "Kafka"
+        ],
+        "brief": "Load public records twice and verify retries do not introduce duplicates."
+      }
+    ]
+  },
+  "analytics-engineer": {
+    "name": "Analytics Engineer",
+    "summary": "Transform raw events into documented tables and test uniqueness and totals.",
+    "required": [
+      "SQL",
+      "Data Warehousing",
+      "Data Modeling"
+    ],
+    "preferred": [
+      "dbt",
+      "Snowflake",
+      "Data Visualization"
+    ],
+    "keywords": [
+      "analytics engineer"
+    ],
+    "interviewTopics": [
+      "SQL",
+      "Data Warehousing",
+      "Data Modeling"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Model campus activity",
+        "skills": [
+          "SQL",
+          "Data Warehousing",
+          "Data Modeling",
+          "dbt"
+        ],
+        "brief": "Transform raw events into documented tables and test uniqueness and totals."
+      }
+    ]
+  },
+  "mlops-engineer": {
+    "name": "MLOps Engineer",
+    "summary": "Version a model and record latency and input drift during a replay.",
+    "required": [
+      "Model Deployment",
+      "Model Monitoring",
+      "Python"
+    ],
+    "preferred": [
+      "MLflow",
+      "Docker",
+      "CI/CD"
+    ],
+    "keywords": [
+      "mlops engineer"
+    ],
+    "interviewTopics": [
+      "Model Deployment",
+      "Model Monitoring",
+      "Python"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Monitor a prediction service",
+        "skills": [
+          "Model Deployment",
+          "Model Monitoring",
+          "Python",
+          "MLflow"
+        ],
+        "brief": "Version a model and record latency and input drift during a replay."
+      }
+    ]
+  },
+  "llmops-engineer": {
+    "name": "LLMOps Engineer",
+    "summary": "Replay a fixed evaluation set and compare response times and quality.",
+    "required": [
+      "Model Serving",
+      "LLM Evaluation",
+      "LLM Observability"
+    ],
+    "preferred": [
+      "vLLM",
+      "Docker",
+      "Quantization"
+    ],
+    "keywords": [
+      "llmops engineer"
+    ],
+    "interviewTopics": [
+      "Model Serving",
+      "LLM Evaluation",
+      "LLM Observability"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Track prompt versions",
+        "skills": [
+          "Model Serving",
+          "LLM Evaluation",
+          "LLM Observability",
+          "vLLM"
+        ],
+        "brief": "Replay a fixed evaluation set and compare response times and quality."
+      }
+    ]
+  },
+  "cloud-engineer": {
+    "name": "Cloud Engineer",
+    "summary": "Document permissions and validate the infrastructure configuration locally.",
+    "required": [
+      "Cloud Networking",
+      "IAM",
+      "Terraform"
+    ],
+    "preferred": [
+      "AWS",
+      "Terraform",
+      "Linux"
+    ],
+    "keywords": [
+      "cloud engineer"
+    ],
+    "interviewTopics": [
+      "Cloud Networking",
+      "IAM",
+      "Terraform"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Design a private file service",
+        "skills": [
+          "Cloud Networking",
+          "IAM",
+          "Terraform",
+          "AWS"
+        ],
+        "brief": "Document permissions and validate the infrastructure configuration locally."
+      }
+    ]
+  },
+  "site-reliability-engineer": {
+    "name": "Site Reliability Engineer",
+    "summary": "Measure request failures and rehearse recovery from a stopped process.",
+    "required": [
+      "Linux",
+      "Monitoring",
+      "Distributed Systems"
+    ],
+    "preferred": [
+      "Prometheus",
+      "Grafana",
+      "Terraform"
+    ],
+    "keywords": [
+      "site reliability engineer"
+    ],
+    "interviewTopics": [
+      "Linux",
+      "Monitoring",
+      "Distributed Systems"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Monitor a local service",
+        "skills": [
+          "Linux",
+          "Monitoring",
+          "Distributed Systems",
+          "Prometheus"
+        ],
+        "brief": "Measure request failures and rehearse recovery from a stopped process."
+      }
+    ]
+  },
+  "cybersecurity-analyst": {
+    "name": "Cybersecurity Analyst",
+    "summary": "Identify suspicious sign-in patterns and document false alarms.",
+    "required": [
+      "Network Security",
+      "SIEM",
+      "Threat Modeling"
+    ],
+    "preferred": [
+      "Wireshark",
+      "Python",
+      "Linux"
+    ],
+    "keywords": [
+      "cybersecurity analyst"
+    ],
+    "interviewTopics": [
+      "Network Security",
+      "SIEM",
+      "Threat Modeling"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Review synthetic authentication logs",
+        "skills": [
+          "Network Security",
+          "SIEM",
+          "Threat Modeling",
+          "Wireshark"
+        ],
+        "brief": "Identify suspicious sign-in patterns and document false alarms."
+      }
+    ]
+  },
+  "security-engineer": {
+    "name": "Security Engineer",
+    "summary": "Map ownership checks and test that accounts can read only their own fixture records.",
+    "required": [
+      "Secure Coding",
+      "Authentication",
+      "Authorization"
+    ],
+    "preferred": [
+      "Threat Modeling",
+      "OWASP",
+      "Code Review"
+    ],
+    "keywords": [
+      "security engineer"
+    ],
+    "interviewTopics": [
+      "Secure Coding",
+      "Authentication",
+      "Authorization"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Review access controls",
+        "skills": [
+          "Secure Coding",
+          "Authentication",
+          "Authorization",
+          "Threat Modeling"
+        ],
+        "brief": "Map ownership checks and test that accounts can read only their own fixture records."
+      }
+    ]
+  },
+  "automation-test-engineer": {
+    "name": "Automation Test Engineer",
+    "summary": "Exercise successful booking, duplicate requests and cancellation with deterministic fixtures.",
+    "required": [
+      "Testing",
+      "API Testing",
+      "Regression Testing"
+    ],
+    "preferred": [
+      "Playwright",
+      "Selenium",
+      "CI/CD"
+    ],
+    "keywords": [
+      "automation test engineer"
+    ],
+    "interviewTopics": [
+      "Testing",
+      "API Testing",
+      "Regression Testing"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Automate a booking flow",
+        "skills": [
+          "Testing",
+          "API Testing",
+          "Regression Testing",
+          "Playwright"
+        ],
+        "brief": "Exercise successful booking, duplicate requests and cancellation with deterministic fixtures."
+      }
+    ]
+  },
+  "database-developer": {
+    "name": "Database Developer",
+    "summary": "Enforce borrowing constraints and compare query plans before and after indexing.",
+    "required": [
+      "SQL",
+      "Database Design",
+      "Transactions"
+    ],
+    "preferred": [
+      "PostgreSQL",
+      "Indexing",
+      "Query Optimization"
+    ],
+    "keywords": [
+      "database developer"
+    ],
+    "interviewTopics": [
+      "SQL",
+      "Database Design",
+      "Transactions"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Model a lending library",
+        "skills": [
+          "SQL",
+          "Database Design",
+          "Transactions",
+          "PostgreSQL"
+        ],
+        "brief": "Enforce borrowing constraints and compare query plans before and after indexing."
+      }
+    ]
+  },
+  "embedded-systems-engineer": {
+    "name": "Embedded Systems Engineer",
+    "summary": "Buffer periodic samples with a fixed memory budget and test overflow behavior.",
+    "required": [
+      "Embedded C",
+      "Microcontrollers",
+      "Memory Management"
+    ],
+    "preferred": [
+      "ARM",
+      "FreeRTOS",
+      "Sensors"
+    ],
+    "keywords": [
+      "embedded systems engineer"
+    ],
+    "interviewTopics": [
+      "Embedded C",
+      "Microcontrollers",
+      "Memory Management"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Build a simulated sensor logger",
+        "skills": [
+          "Embedded C",
+          "Microcontrollers",
+          "Memory Management",
+          "ARM"
+        ],
+        "brief": "Buffer periodic samples with a fixed memory budget and test overflow behavior."
+      }
+    ]
+  },
+  "iot-engineer": {
+    "name": "IoT Engineer",
+    "summary": "Publish simulated readings and handle duplicate messages and reconnects.",
+    "required": [
+      "IoT",
+      "MQTT",
+      "Sensors"
+    ],
+    "preferred": [
+      "ESP32",
+      "Python",
+      "Cloud Storage"
+    ],
+    "keywords": [
+      "iot engineer"
+    ],
+    "interviewTopics": [
+      "IoT",
+      "MQTT",
+      "Sensors"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Build a telemetry dashboard",
+        "skills": [
+          "IoT",
+          "MQTT",
+          "Sensors",
+          "ESP32"
+        ],
+        "brief": "Publish simulated readings and handle duplicate messages and reconnects."
+      }
+    ]
+  },
+  "product-analyst": {
+    "name": "Product Analyst",
+    "summary": "Define a usage funnel and explain uncertainty in a small experiment.",
+    "required": [
+      "Product Analytics",
+      "SQL",
+      "A/B Testing"
+    ],
+    "preferred": [
+      "Statistics",
+      "Data Visualization",
+      "Excel"
+    ],
+    "keywords": [
+      "product analyst"
+    ],
+    "interviewTopics": [
+      "Product Analytics",
+      "SQL",
+      "A/B Testing"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Analyze feature adoption",
+        "skills": [
+          "Product Analytics",
+          "SQL",
+          "A/B Testing",
+          "Statistics"
+        ],
+        "brief": "Define a usage funnel and explain uncertainty in a small experiment."
+      }
+    ]
+  },
+  "ui-ux-designer": {
+    "name": "UI/UX Designer",
+    "summary": "Test keyboard navigation and document changes from a usability session.",
+    "required": [
+      "User Research",
+      "Wireframing",
+      "Prototyping"
+    ],
+    "preferred": [
+      "Figma",
+      "Accessibility",
+      "Usability Testing"
+    ],
+    "keywords": [
+      "ui/ux designer"
+    ],
+    "interviewTopics": [
+      "User Research",
+      "Wireframing",
+      "Prototyping"
+    ],
+    "projectIdeas": [
+      {
+        "title": "Prototype an accessible signup flow",
+        "skills": [
+          "User Research",
+          "Wireframing",
+          "Prototyping",
+          "Figma"
+        ],
+        "brief": "Test keyboard navigation and document changes from a usability session."
+      }
+    ]
   }
 }

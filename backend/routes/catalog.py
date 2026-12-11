@@ -1,7 +1,9 @@
 """Read-only catalogue endpoints: roles, skills and curated resources."""
+from collections import Counter
+
 from fastapi import APIRouter, HTTPException
 
-from ..catalog import CATEGORY, RELATED, SKILLS, category, resources, role, roles
+from ..catalog import CATEGORIES, TAXONOMY, SKILLS, category, resources, role, roles
 
 router = APIRouter(prefix="/api", tags=["catalogue"])
 
@@ -21,10 +23,7 @@ def get_role(role_id: str):
 
 @router.get("/skills")
 def list_skills():
-    return [
-        {"name": name, "category": category(name), "related": RELATED.get(name, {})}
-        for name in SKILLS
-    ]
+    return TAXONOMY["skills"]
 
 
 @router.get("/resources/{skill}")
@@ -42,5 +41,5 @@ def overview():
     return {
         "roles": len(roles()),
         "skills": len(SKILLS),
-        "categories": {name: len(items) for name, items in CATEGORY.items()},
+        "categories": dict(Counter(CATEGORIES.values())),
     }

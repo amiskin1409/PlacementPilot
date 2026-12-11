@@ -1,5 +1,9 @@
+from collections import OrderedDict, deque
+from threading import Lock
+
 import io
 import json
+import logging
 import os
 import secrets
 import time
@@ -9,6 +13,7 @@ from typing import Literal
 from xml.sax.saxutils import escape
 
 from docx import Document
+from docx.table import Table
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
@@ -17,6 +22,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 from sqlalchemy.exc import IntegrityError
 
+from .documents import page_text
 from .db import engine
 from .deps import digest, password_hash, query, student
 from . import evidence as ev
@@ -37,7 +43,15 @@ app = FastAPI(title="PlacementPilot")
 async def protect(request: Request, call_next):
     if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("sec-fetch-site") == "cross-site":
         return Response(status_code=403)
+    trace_id = uuid.uuid4().hex
+    started = time.perf_counter()
     response = await call_next(request)
+    route = request.scope.get("route")
+    logging.getLogger("placementpilot.requests").info(
+        "request_complete", extra={"request_id": trace_id, "route": getattr(route, "path", "static"),
+                                   "status": response.status_code,
+                                   "duration_ms": round((time.perf_counter() - started) * 1000, 1)})
+    response.headers["X-Request-ID"] = trace_id
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -47,7 +61,28 @@ class Credentials(BaseModel):
     password: str = Field(min_length=10, max_length=128)
 
 
-@app.post("/api/auth/{action}")
+# Single-process local deployment. Bound both retained origins and work per request.
+_auth_attempts = OrderedDict()
+_auth_lock = Lock()
+
+
+def limit_auth(request: Request):
+    origin = request.client.host if request.client else "local"
+    now = time.monotonic()
+    with _auth_lock:
+        history = _auth_attempts.setdefault(origin, deque())
+        _auth_attempts.move_to_end(origin)
+        if len(_auth_attempts) > 4096:
+            _auth_attempts.popitem(last=False)
+        while history and history[0] <= now - 60:
+            history.popleft()
+        if len(history) >= 20:
+            raise HTTPException(429, "Too many authentication attempts. Retry in a minute.",
+                                headers={"Retry-After": "60"})
+        history.append(now)
+
+
+@app.post("/api/auth/{action}", dependencies=[Depends(limit_auth)])
 def auth(action: Literal["register", "login"], credentials: Credentials, response: Response):
     email = credentials.email.lower()
     with engine.begin() as db:
@@ -74,6 +109,25 @@ def auth(action: Literal["register", "login"], credentials: Credentials, respons
 def logout(response: Response, pp_session: str = Cookie(default="")):
     with engine.begin() as db:
         query(db, "DELETE FROM sessions WHERE token=:token", token=digest(pp_session))
+    response.delete_cookie("pp_session")
+    return {"ok": True}
+
+
+class AccountDeletion(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+
+
+@app.delete("/api/account")
+def delete_account(body: AccountDeletion, response: Response, u=Depends(student)):
+    salt, stored = u["password"].split(".")
+    if not secrets.compare_digest(stored, password_hash(body.password, bytes.fromhex(salt))):
+        raise HTTPException(403, "Enter your current password to delete the account.")
+    tables = ("analysis_reviews", "roadmaps", "attempts", "saved_jobs", "applications",
+              "interview_sessions", "analyses", "sessions")
+    with engine.begin() as db:
+        for table in tables:
+            query(db, f"DELETE FROM {table} WHERE student=:owner", owner=u["id"])
+        query(db, "DELETE FROM students WHERE id=:owner", owner=u["id"])
     response.delete_cookie("pp_session")
     return {"ok": True}
 
@@ -110,16 +164,26 @@ async def document_text(file: UploadFile, allow_txt: bool = False) -> str:
     name = (file.filename or "").lower()
     try:
         if name.endswith(".pdf"):
+            if b"%PDF-" not in data[:1024]:
+                raise HTTPException(422, "Invalid PDF signature. Choose a PDF or paste its text.")
             document = PdfReader(io.BytesIO(data))
             if len(document.pages)>40:
                 raise HTTPException(422, "Choose up to 40 pages or paste your text.")
-            raw = "\n".join(page.extract_text() or "" for page in document.pages)
+            raw = "\n".join(page_text(page) for page in document.pages)
         elif name.endswith(".docx"):
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                if "word/document.xml" not in archive.namelist():
+                    raise HTTPException(422, "This file is not a Word document.")
                 if sum(i.file_size for i in archive.infolist())>25_000_000:
                     raise HTTPException(413, "Document too large after expansion.")
             doc = Document(io.BytesIO(data))
-            raw = "\n".join([p.text for p in doc.paragraphs] + [cell.text for table in doc.tables for row in table.rows for cell in row.cells])
+            lines = []
+            for block in doc.iter_inner_content():
+                if isinstance(block, Table):
+                    lines.extend(cell.text for row in block.rows for cell in row.cells)
+                else:
+                    lines.append(block.text)
+            raw = "\n".join(lines)
         elif allow_txt and name.endswith(".txt"):
             raw = data.decode("utf-8-sig")
         else:
@@ -143,13 +207,13 @@ async def read_document(file: UploadFile, u=Depends(student)):
 
 @app.post("/api/upload")
 async def upload(file: UploadFile, u=Depends(student)):
-    raw = await document_text(file)
+    raw = await document_text(file, allow_txt=True)
     return dict(raw=raw, sections=ev.resume_sections(raw))
 
 
 @app.put("/api/profile")
 def save_profile(body: Profile, u=Depends(student)):
-    if set(body.sections) != {"summary", *ev.SECTIONS} or not any(line.strip() for lines in body.sections.values() for line in lines):
+    if set(body.sections) - {"other"} != {"summary", *ev.SECTIONS} or not any(line.strip() for lines in body.sections.values() for line in lines):
         raise HTTPException(422, "Review the resume sections first.")
     with engine.begin() as db:
         query(db, "UPDATE students SET profile=:profile WHERE id=:id", profile=body.model_dump_json(), id=u["id"])
@@ -238,7 +302,7 @@ def change(id: str, body: Change, u=Depends(student)):
             s["approved"] = [k for k in s["approved"] if k!="fact:"+body.key]
         elif body.action == "detail":
             section = body.section.strip().lower()
-            if section not in {"summary", *ev.SECTIONS}:
+            if section not in {"summary", "other", *ev.SECTIONS}:
                 raise HTTPException(422, "Choose a résumé section.")
             text = body.detail.strip()
             if not text:

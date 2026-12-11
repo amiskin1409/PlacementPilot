@@ -31,12 +31,14 @@ function SkillDecision({
         </div>
         <div className="tag-row">
           <Tag tone={row.present ? 'good' : 'low'}>{row.present ? 'found' : 'not found'}</Tag>
+          {row.identity.status === 'provisional' && <Tag>Uncatalogued requirement</Tag>}
           {row.listed && <Tag tone="info">skills list</Tag>}
+          <Tag>L{row.level} · {row.level_label}</Tag>
           <StrengthTag strength={row.strength} />
           <Tag>{row.credit.toFixed(2)} / 1 evidence</Tag>
         </div>
       </div>
-      {row.excerpt && <blockquote>{row.excerpt}<cite>{row.source}</cite></blockquote>}
+      {row.excerpt && <blockquote>{row.excerpt}<cite>{row.project || row.source}</cite></blockquote>}
       <p className="muted">{row.why}</p>
       {!row.present && (
         <p className="fine-print">
@@ -78,6 +80,34 @@ function SkillDecision({
         >Save decision</button>
       </details>
     </article>
+  )
+}
+
+function KeywordSimulator({ insight }: { insight: Insights }) {
+  const [selected, setSelected] = useState<string[]>([])
+  const groups = [insight.required, insight.preferred.filter(skill => !insight.required.includes(skill))]
+  const weights = [3, 1]
+  let numerator = 0
+  let denominator = 0
+  groups.forEach((skills, index) => {
+    if (!skills.length) return
+    const found = skills.filter(skill => selected.includes(skill) || insight.rows.some(row => row.skill === skill && row.present))
+    numerator += weights[index] * found.length / skills.length
+    denominator += weights[index]
+  })
+  const missing = insight.rows.filter(row => !row.present)
+  if (!missing.length) return null
+  return (
+    <details className="panel">
+      <summary>Simulate a skill improvement</summary>
+      <p>Select skills to see how evidence for them could change keyword coverage.</p>
+      {missing.map(row => (
+        <label key={row.skill}><input type="checkbox" checked={selected.includes(row.skill)}
+          onChange={event => setSelected(event.target.checked ? [...selected, row.skill] : selected.filter(skill => skill !== row.skill))} />
+          {row.skill}</label>
+      ))}
+      <p aria-live="polite">Current coverage {insight.role_fit}% · Simulated coverage {Math.round(1000 * numerator / denominator) / 10}%</p>
+    </details>
   )
 }
 
@@ -303,9 +333,9 @@ export default function AnalysisPage({
       {!exporting && <>
       <div className="metric-strip">
         <div className="score-block">
-          <Ring score={insight.role_fit} size={96} caption="role fit" />
+          {insight.readiness !== null && <Ring score={insight.role_fit} size={96} caption="role fit" />}
           <div>
-            <h2>{insight.role_fit >= 80 ? 'Strong keyword match' : insight.role_fit >= 60 ? 'Promising, with gaps' : 'Needs focused work'}</h2>
+            <h2>{insight.readiness === null ? 'Add target requirements to calculate fit' : insight.role_fit >= 80 ? 'Strong keyword match' : insight.role_fit >= 60 ? 'Promising, with gaps' : 'Needs focused work'}</h2>
             <p className="muted">
               Required keywords {coverage(insight.required_score)} · Preferred {coverage(insight.preferred_score)} ·
               ATS-style checklist {insight.ats.score}%
@@ -325,6 +355,41 @@ export default function AnalysisPage({
           <div className="mini"><small>Projects</small><strong>{insight.project_score}%</strong><Bar value={insight.project_score} /></div>
         </div>
       </div>
+
+      <details className="panel">
+        <summary>Evidence-based readiness · {coverage(insight.readiness)}</summary>
+        {insight.readiness === null
+          ? <p>Not enough information yet. Missing required skills stay in the calculation, so add a target with at least one requirement.</p>
+          : insight.readiness_components.map(item => (
+            <p key={item.label}>
+              {item.label} · {item.score}% · {item.original_weight} pts weighted to {(100 * item.weight).toFixed(1)}% of the applicable total
+            </p>
+          ))}
+        <p className="fine-print">
+          Weights are renormalised over the components that apply. An absent optional group
+          is not treated as a failure, but a missing required skill always stays in the denominator.
+        </p>
+      </details>
+
+      {(insight.unknown_requirements.length > 0 || insight.alternative_groups.length > 0) && (
+        <Panel title="Requirement transparency" eyebrow="WHAT WAS KEPT">
+          {insight.unknown_requirements.length > 0 && (
+            <p>
+              {insight.unknown_requirements.length} requirement(s) are outside the maintained
+              catalogue and were kept with provisional IDs: {insight.unknown_requirements.map((skill) => <Tag key={skill}>{skill}</Tag>)}.
+              They are still evaluated against your résumé; nothing is silently dropped.
+            </p>
+          )}
+          {insight.alternative_groups.length > 0 && (
+            <p className="fine-print">
+              Alternatives: {insight.alternative_groups.join('; ')}. One option satisfies the group
+              and the source text is preserved.
+            </p>
+          )}
+        </Panel>
+      )}
+
+      <KeywordSimulator key={id} insight={insight} />
 
       <div className="tabs">
         {tabs.map((item) => (
@@ -415,6 +480,20 @@ export default function AnalysisPage({
 
       {tab === 'Evidence' && (
         <div className="stack">
+          <p className="fine-print">
+            Evidence levels are strength of proof, not proficiency:
+            L1 listed · L2 associated with a course, certificate or project stack ·
+            L3 demonstrated in a concrete activity · L4 detailed evidence with a measurement or repository link.
+            Repeated mentions never raise a level.
+          </p>
+          {insight.project_evidence.length > 0 && <Panel title="Evidence by project">
+            {insight.project_evidence.map((project, index) => <details key={index}>
+              <summary>{project.title}</summary>
+              {project.evidence.map((edge, i) => <blockquote key={i}>
+                {edge.excerpt}<cite>{edge.skill} · {edge.kind}</cite>
+              </blockquote>)}
+            </details>)}
+          </Panel>}
           <Panel title="Required skills" eyebrow="MUST HAVE">
             {insight.rows.filter((row) => insight.required.includes(row.skill)).map((row) => (
               <SkillDecision key={row.skill} row={row} revision={analysis.revision} busy={busy} onSave={decide} />
@@ -623,10 +702,10 @@ export default function AnalysisPage({
               <article className="draft">
                 {([
                   ['summary', 'Summary'], ['skills', 'Skills'], ['projects', 'Projects'],
-                  ['experience', 'Experience'], ['education', 'Education'], ['achievements', 'Achievements'],
+                  ['experience', 'Experience'], ['education', 'Education'], ['achievements', 'Achievements'], ['other', 'Additional sections'],
                 ] as const).map(([key, label]) => {
                   const lines = review.rewritten[key]
-                  if (!lines.length) return null
+                  if (!lines?.length) return null
                   return (
                     <section key={key}>
                       <h3>{label}</h3>

@@ -201,6 +201,17 @@ function App() {
     bump()
   }
 
+  const [deletionPassword, setDeletionPassword] = useState('')
+  const [deletionError, setDeletionError] = useState('')
+  async function deleteAccount() {
+    try {
+      await api('account', 'DELETE', {password: deletionPassword})
+      resetSession()
+    } catch (err) {
+      setDeletionError(err instanceof Error ? err.message : 'Account deletion failed.')
+    }
+  }
+
   async function signOut() {
     try {
       await api('logout', 'POST')
@@ -208,6 +219,12 @@ function App() {
       setError('Sign-out failed. Check the connection and try again.')
       return
     }
+    resetSession()
+  }
+
+  function resetSession() {
+    setDeletionPassword('')
+    setDeletionError('')
     setError('')
     setMenu(false)
     setWorkspace(null)
@@ -260,6 +277,14 @@ function App() {
           </label>
           <small>{workspace.email}</small>
           <button className="quiet" onClick={() => void signOut()}>Sign out</button>
+          <details>
+            <summary>Delete account</summary>
+            <p>Permanently delete your résumé, analyses and preparation history.</p>
+            <label>Current password<input type="password" autoComplete="current-password" value={deletionPassword}
+              onChange={event => setDeletionPassword(event.target.value)} /></label>
+            <button disabled={!deletionPassword} onClick={() => void deleteAccount()}>Permanently delete my account</button>
+            {deletionError && <p role="alert">{deletionError}</p>}
+          </details>
         </div>
       </aside>
 

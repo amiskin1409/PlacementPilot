@@ -4,8 +4,11 @@ The original Phase 1 review keeps its strict 1 / 0.5 / 0 model. The broader
 catalogue lives in catalog.py and is shared with matching, roadmaps and jobs.
 """
 import re
+import unicodedata
 
-from .catalog import SKILLS, distinct, mentions, skills_in
+from .requirements_parser import parse_target
+from .metrics import measurements
+from .catalog import canonical, distinct, mentions, skills_in, stack_skills
 
 SECTIONS = {
     "education": [
@@ -16,23 +19,26 @@ SECTIONS = {
         "skills", "technical skills", "technical skill", "skills & tools",
         "technical skills & tools", "tools & technologies", "technologies",
         "programming languages", "core competencies", "key skills",
-        "technical proficiencies", "areas of expertise",
+        "technical proficiencies", "areas of expertise", "technical expertise",
+        "tools and technologies", "technical skills & expertise", "professional skills",
     ],
     "projects": [
         "projects", "academic projects", "personal projects", "key projects",
-        "major projects", "selected projects", "project experience",
+        "technical projects", "research projects", "ai projects", "major projects",
+        "selected projects", "project experience", "projects & research",
+        "projects and research", "academic projects & research",
     ],
     "experience": [
         "experience", "work experience", "professional experience",
         "internships", "internship experience", "employment history",
-        "work history", "industrial experience", "training",
+        "relevant experience", "work history", "industrial experience", "training",
     ],
     "achievements": [
         "achievements", "awards", "certifications", "awards & achievements",
         "certifications & awards", "certifications and awards",
         "honors & awards", "honours & awards", "accomplishments",
         "positions of responsibility", "extra-curricular", "extracurricular",
-        "publications", "volunteer experience",
+        "publications", "volunteer experience", "certifications & training",
     ],
 }
 
@@ -63,7 +69,7 @@ DEMO_RESUMES = [
 
 def _clean_heading_text(line: str) -> str:
     """Remove bullets/numbering and collapse whitespace before matching."""
-    text = line.strip().strip("•·*-–— \t")
+    text = unicodedata.normalize("NFKC", line).strip().strip("•·*-–— \t")
     text = re.sub(r"^\(?\d+[.)\]]\s*", "", text)
     return re.sub(r"\s+", " ", text).strip()
 
@@ -84,13 +90,29 @@ def _heading(line: str):
         if lower == alias:
             return key, ""
     for alias, key in HEADINGS:
-        match = re.match(r"^" + re.escape(alias) + r"\s*(?:[:–—-]\s*|\s+)(.+)$", text, re.I)
+        match = re.match(r"^" + re.escape(alias) + r"\s*([:–—-])\s*(.+)$", text, re.I)
         if match:
-            remainder = match.group(1).strip()
+            separator, remainder = match.group(1), match.group(2).strip()
+            if key == "projects" and "/" in remainder and all(
+                skills_in(part) for part in remainder.split("/")
+            ):
+                return key, ""
+            # "PROJECTS — GEN AI / AGENTIC AI" is a section subtitle, not a
+            # project. Only dash-separated all-caps headings get this
+            # treatment; "TECHNICAL SKILLS: PYTHON" still yields its content.
+            if (key in ("projects", "experience") and separator in "–—-"
+                    and text.upper() == text and not ACTION.search(remainder)
+                    and len(remainder.split()) <= 10):
+                return key, ""
             # "Experience with Java" is a bullet, not a heading.
             if key == "experience" and re.match(r"^(with|in|using|of)\b", remainder, re.I):
                 continue
             return key, remainder
+    # Some PDF extractors omit the separator after an all-caps skills heading.
+    for alias in SECTIONS["skills"]:
+        prefix = alias.upper() + " "
+        if text.startswith(prefix) and skills_in(text[len(prefix):]):
+            return "skills", text[len(prefix):]
     return None
 
 
@@ -101,7 +123,11 @@ def resume_sections(raw):
         line = line.strip()
         if not line:
             continue
-        found = _heading(line)
+        found = None if section == "projects" and STACK.match(line) else _heading(line)
+        if not found and re.fullmatch(r"[A-Z][A-Z &/]{2,50}:", line) and not STACK.match(line):
+            section = "other"
+            out.setdefault(section, []).append(line)
+            continue
         if found:
             section, remainder = found
             line = remainder
@@ -110,52 +136,146 @@ def resume_sections(raw):
     return out
 
 
-def parse_target(raw):
-    out = {k: [] for k in ["required", "preferred", "responsibilities", "eligibility", "deadlines"]}
-    group = "required"
-    for line in filter(None, map(str.strip, raw.splitlines())):
-        lower = line.lower()
-        if re.search(r"\b(internship|preparation|engineer|developer)\s*$", lower) and ":" not in line:
-            continue
-        for field, pattern in [
-            ("deadlines", r"deadline|apply by|closing date"),
-            ("eligibility", r"eligib|minimum cgpa|graduation year"),
-            ("responsibilities", r"responsibilit|duties"),
-            ("preferred", r"preferred|nice.to.have|desirable"),
-            ("required", r"required|must.have|requirements|mandatory"),
-        ]:
-            if re.search(pattern, lower):
-                group = field
-                break
-        if group in ("required", "preferred"):
-            out[group].extend(skills_in(line))
-        else:
-            out[group].append(line)
-    for key in ["required", "preferred"]:
-        out[key] = distinct(out[key])
-    return out
-
-
 def concrete(line):
     return bool(ACTION.search(line) and len(line.split()) >= 6 and not UNSUPPORTED.search(line))
 
 
+STACK = re.compile(r"^(?:tech(?:nology)? stack|stack|technologies|tools(?: used)?)\s*:", re.I)
+BULLET = re.compile(r"^\s*(?:[-•*·–—]|\(?\d+[.)])\s+")
+
+
+def stack_like(line: str) -> bool:
+    """A bare technology list, with or without a "Stack:" label.
+
+    Résumés often put "Java, Spring Boot, React" on its own line. Treating it
+    as a project title would detach the stack from the project, so require
+    every comma item to be a known skill or a short label and no action verb.
+    """
+    if STACK.match(line):
+        return True
+    if ":" in line or ACTION.search(line) or line.startswith(("http", "www.")) or BULLET.match(line):
+        return False
+    if "," not in line:
+        return False
+    items = [part.strip(" .;") for part in line.split(",") if part.strip(" .;")]
+    return len(items) >= 2 and all(skills_in(item) or len(item.split()) <= 2 for item in items)
+
+
+def project_blocks(lines):
+    blocks = []
+    for line in lines:
+        is_title = (len(line.split()) <= 10 and not line.endswith((".", ";"))
+                    and not ACTION.search(line) and not stack_like(line)
+                    and not BULLET.match(line) and not line.startswith("http"))
+        if ":" in line and line.partition(":")[0].lower() in {label for labels in PROJECT_FIELDS.values() for label in labels}:
+            is_title = False
+        if not blocks or is_title:
+            blocks.append({"title": line if is_title else "", "lines": []})
+        blocks[-1]["lines"].append(line)
+    return blocks
+
+
+PROJECT_FIELDS = {
+    "objective": ("objective", "goal"),
+    "responsibilities": ("responsibilities", "my role"),
+    "architecture": ("architecture", "design"),
+    "implementation": ("implementation", "implementation details"),
+    "achievements": ("achievements", "results", "impact"),
+}
+
+SOURCE_ORDER = {"summary": 0, "skills": 1, "achievements": 1, "education": 2,
+                "projects": 3, "experience": 3, "other": 0}
+
+LEVEL_LABELS = {0: "No evidence", 1: "Listed", 2: "Associated",
+                3: "Demonstrated", 4: "Detailed evidence"}
+
+
+def technologies(line: str) -> list[str]:
+    """Read a technology line, keeping unfamiliar labels from an explicit list."""
+    if STACK.match(line):
+        return stack_skills(line)
+    if stack_like(line):
+        found = []
+        for item in re.split(r"[,;|]|\s+and\s+", line, flags=re.I):
+            value = item.strip(" .")
+            if value:
+                found.extend(skills_in(value) or [value])
+        return distinct(found)
+    return skills_in(line)
+
+
+def describe_project(block):
+    lines = block["lines"]
+    urls = [url.rstrip(".,)") for line in lines for url in re.findall(r"https?://[^\s<>]+", line)]
+    repositories = [url for url in urls if re.match(r"https?://(?:www\.)?(?:github|gitlab)\.com/", url, re.I)]
+    details = {key: [line for line in lines if line.partition(":")[0].strip().lower() in labels
+                     and ":" in line] for key, labels in PROJECT_FIELDS.items()}
+    return {
+        **block, **details,
+        "technologies": distinct([skill for line in lines for skill in technologies(line)]),
+        "activities": [line for line in lines if concrete(line)],
+        "metrics": [metric for line in lines for metric in measurements(line)],
+        "dates": [line for line in lines if re.search(r"\b(?:19|20)\d{2}\b", line)],
+        "repositories": repositories,
+        "other_links": [url for url in urls if url not in repositories],
+    }
+
+
+def _evidence_level(best: dict, block: dict | None) -> int:
+    """Evidence strength, not proficiency: 0 none, 1 listed, 2 associated,
+    3 demonstrated, 4 demonstrated with a measurement or repository."""
+    if best["points"] <= 0:
+        return 0
+    if best["points"] >= 1:
+        if measurements(best["excerpt"] or "") or (block and block.get("repositories")):
+            return 4
+        return 3
+    if best["source"] in ("projects", "experience", "education", "achievements"):
+        return 2
+    return 1
+
+
 def evaluate(skill, snapshot):
+    alternatives = re.split(r"\s+or\s+", skill, flags=re.I)
+    if len(alternatives) > 1 and snapshot["decisions"].get(skill, {}).get("kind") != "confirmed":
+        choices = [evaluate(option, snapshot) for option in alternatives]
+        best = max(choices, key=lambda row: (row["level"], row["points"]))
+        return {**best, "skill": skill, "decision": snapshot["decisions"].get(skill, {}),
+                "why": f"One alternative is sufficient. {best['why']}"}
     best = dict(points=0, excerpt="", source="", why="No matching skill evidence found.")
+    best_rank = -1
     for section, lines in snapshot["sections"].items():
         for line in lines:
             if not mentions(skill, line) or UNSUPPORTED.search(line):
                 continue
             supported = section in ("projects", "experience", "education") and concrete(line)
             points = 1 if supported else 0.5
-            if points > best["points"]:
+            rank = SOURCE_ORDER.get(section, 0)
+            # On equal evidence, prefer a project or experience line over a
+            # bare skills list so the stack stays attached to its project.
+            if (points, rank) > (best["points"], best_rank):
                 best = dict(points=points, excerpt=line, source=section,
                             why="Named skill in a concrete activity." if supported else "Skill mentioned without a supporting activity.")
+                best_rank = rank
+    block = None
+    if best["source"] == "projects":
+        for candidate in project_blocks(snapshot["sections"]["projects"]):
+            if best["excerpt"] in candidate["lines"]:
+                block = candidate
+                best["project"] = candidate["title"]
+                if stack_like(best["excerpt"]):
+                    best["why"] = "Listed in the project stack. Implementation of this skill is unverified."
+                break
     decision = snapshot["decisions"].get(skill, {})
     if decision.get("kind") == "confirmed":
         best = dict(points=1, excerpt=decision["detail"], source="Student confirmation",
                     why="Student confirmed a concrete activity using this skill.")
-    return dict(skill=skill, decision=decision, **best)
+        level, verification = 3, "student confirmed"
+    else:
+        level = _evidence_level(best, block)
+        verification = "source text" if level else "none"
+    return dict(skill=skill, decision=decision, level=level,
+                level_label=LEVEL_LABELS[level], verification=verification, **best)
 
 
 def report(s):
@@ -175,7 +295,12 @@ def proposals(s):
             items.append(dict(key="fact:" + row["skill"], label="Add confirmed evidence", before="", after=row["excerpt"]))
     for section in ["projects", "skills"]:
         original = s["sections"].get(section, [])
-        ordered = sorted(original, key=lambda line: -sum(mentions(r["skill"], line) for r in rows))
+        if section == "projects":
+            blocks = project_blocks(original)
+            blocks.sort(key=lambda block: -sum(mentions(r["skill"], "\n".join(block["lines"])) for r in rows))
+            ordered = [line for block in blocks for line in block["lines"]]
+        else:
+            ordered = sorted(original, key=lambda line: -sum(mentions(r["skill"], line) for r in rows))
         if original != ordered:
             items.append(dict(key="order:" + section, label="Prioritise relevant " + section,
                               before="\n".join(original), after="\n".join(ordered)))

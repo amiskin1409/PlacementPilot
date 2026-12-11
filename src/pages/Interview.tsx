@@ -3,6 +3,36 @@ import type { Interview, InterviewSession, Role } from '../api'
 import { api, clock, when } from '../api'
 import { Bar, Empty, ErrorNote, Loading, Panel, Tag } from '../components'
 
+function AnswerFeedback() {
+  const [answer, setAnswer] = useState('')
+  const [feedback, setFeedback] = useState<{signals: string[]; suggestions: string[]} | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function reviewAnswer() {
+    setBusy(true)
+    setError('')
+    try {
+      setFeedback(await api('interview/feedback', 'POST', {answer}))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Feedback unavailable.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <details>
+    <summary>Practice a written answer</summary>
+    <label>Your answer<textarea value={answer} maxLength={4000} disabled={busy}
+      onChange={event => {setAnswer(event.target.value); setFeedback(null)}} /></label>
+    <button disabled={busy || answer.trim().length < 10} onClick={() => void reviewAnswer()}>
+      {busy ? 'Checking…' : 'Check answer structure'}</button>
+    {error && <ErrorNote error={error} />}
+    {feedback && <div aria-live="polite">
+      <p>Answer structure detected · {feedback.signals.join(', ') || 'No signals found'}</p>
+      {feedback.suggestions.map(hint => <p key={hint}>{hint}</p>)}
+    </div>}
+  </details>
+}
+
 export default function InterviewPage({
   role,
   roles,
@@ -170,6 +200,7 @@ export default function InterviewPage({
         actions={<Tag tone={running ? 'good' : left === 0 ? 'mid' : 'info'}>{running ? 'Running' : left === 0 ? 'Time' : 'Ready'}</Tag>}
       >
         <p className="drill-question">{question}</p>
+        <AnswerFeedback key={role.id + question} />
         <div className="drill-row">
           <div className={`timer ${left <= 10 ? 'low' : ''}`}>
             <small>Time left</small>

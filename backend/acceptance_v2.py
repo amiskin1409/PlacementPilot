@@ -142,6 +142,22 @@ def run():
 
     check(client.post("/api/logout"))
     assert client.get("/api/dashboard").status_code == 401
+    check(client.post("/api/auth/login", json={"email": "asha@demo.local", "password": PASSWORD}))
+    # Deletion requires a current password and only touches the signed-in workspace.
+    sibling = TestClient(app)
+    check(sibling.post("/api/auth/login", json={"email": "dev@demo.local", "password": PASSWORD}))
+    assert client.request("DELETE", "/api/account", json={"password": "wrong"}).status_code == 403
+    assert client.get("/api/workspace").is_success
+    check(client.request("DELETE", "/api/account", json={"password": PASSWORD}))
+    assert client.get("/api/workspace").status_code == 401
+    assert sibling.get("/api/workspace").is_success
+    assert client.post("/api/ai/polish", json={"lines": ["Built a service."]}).status_code == 401
+    limited = None
+    for _ in range(21):
+        limited = client.post("/api/auth/login", json={"email": "invalid@demo.local", "password": PASSWORD})
+        if limited.status_code == 429:
+            break
+    assert limited.status_code == 429 and limited.headers["retry-after"] == "60"
     print("PASS: roles, insights, ATS, roadmap, timed tests, jobs, tracker, interview, dashboard, AI fallback and logout.")
 
 

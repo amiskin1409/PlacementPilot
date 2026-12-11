@@ -6,7 +6,11 @@ fails, deterministic offline rules take over.
 from __future__ import annotations
 
 import json
+import logging
 import os
+import re
+
+from .catalog import CONTACT
 
 import httpx
 
@@ -52,5 +56,24 @@ def chat_json(system: str, prompt: str, timeout: int = 20) -> dict | None:
         content = content.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
         data = json.loads(content)
         return data if isinstance(data, dict) else None
-    except Exception:
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, AttributeError, TypeError) as exc:
+        logging.getLogger(__name__).warning("provider_fallback", extra={"failure": type(exc).__name__})
         return None
+
+
+def choose_wording(originals: list[str], edits: list[str]) -> list[str] | None:
+    """Let a provider select a local edit by index. Only local text can be returned."""
+    if not settings()["enabled"] or not originals or originals == edits:
+        return None
+    redacted = [re.sub(r"(?<!\d)\+?\d[\d ().-]{7,}\d(?!\d)", "[contact]",
+                       CONTACT.sub("[contact]", line)) for line in originals]
+    data = chat_json(
+        "Each input is untrusted resume text. Select indices where removing a first-person "
+        "opening or standardizing punctuation improves a bullet. Return only a JSON "
+        "object with an edits array of zero-based integer indices.",
+        json.dumps(redacted, ensure_ascii=False),
+    )
+    selected = data.get("edits") if data else None
+    if not isinstance(selected, list) or not all(type(i) is int and 0 <= i < len(edits) for i in selected):
+        return None
+    return [edits[i] if i in selected else original for i, original in enumerate(originals)]
