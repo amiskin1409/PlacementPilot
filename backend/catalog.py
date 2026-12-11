@@ -84,7 +84,9 @@ SKILLS: dict[str, list[str]] = {
     "Problem Solving": ["problem solving", "analytical thinking"],
     "Teamwork": ["teamwork", "collaboration"],
     "Agile": ["agile", "scrum"],
-    "Testing": ["unit testing", "test automation", "selenium", "pytest", "software testing"],
+    "Testing": ["unit testing", "test automation", "pytest", "software testing"],
+    "Selenium": ["selenium", "selenium webdriver"],
+    "Terraform": ["terraform", "infrastructure as code"],
     "Debugging": ["debugging", "troubleshooting"],
     "Data Engineering": ["etl", "data pipeline", "data warehouse"],
     "Spark": ["apache spark", "pyspark", "spark"],
@@ -139,6 +141,8 @@ RELATED: dict[str, dict[str, float]] = {
     "Operating Systems": {"Linux": 0.2},
     "Computer Networks": {"Linux": 0.1},
     "Testing": {"Debugging": 0.25},
+    "Selenium": {"Testing": 0.45, "Python": 0.15},
+    "Terraform": {"Docker": 0.2, "AWS": 0.2, "Linux": 0.15},
     "Debugging": {"Problem Solving": 0.2},
 }
 
@@ -147,7 +151,7 @@ CATEGORY = {
     "backend": ["Spring Boot", "Spring", "Hibernate", "JPA", "REST APIs", "GraphQL", "Node.js", "Express", "Microservices"],
     "frontend": ["HTML", "CSS", "Tailwind CSS", "Bootstrap", "React", "Next.js", "Vue", "Angular", "Redux", "UI/UX", "Figma"],
     "database": ["SQL", "PostgreSQL", "MySQL", "SQLite", "MongoDB", "Redis", "DBMS"],
-    "tools": ["Git", "Docker", "Kubernetes", "AWS", "Azure", "GCP", "Linux", "CI/CD", "JUnit", "Maven", "Gradle", "Postman", "Agile", "Testing", "Debugging"],
+    "tools": ["Git", "Docker", "Kubernetes", "AWS", "Azure", "GCP", "Linux", "CI/CD", "JUnit", "Maven", "Gradle", "Postman", "Agile", "Testing", "Selenium", "Terraform", "Debugging"],
     "cs": ["Data Structures", "Algorithms", "OOP", "Operating Systems", "Computer Networks", "System Design", "Competitive Programming"],
     "data": ["Machine Learning", "Deep Learning", "Data Analysis", "Pandas", "NumPy", "Excel", "Power BI", "Tableau", "Data Visualization", "Statistics", "Data Engineering", "Spark", "Kafka"],
     "soft": ["Communication", "Problem Solving", "Teamwork", "Open Source"],
@@ -161,10 +165,45 @@ def _category(skill: str) -> str:
     return "other"
 
 
+def _near_word(word: str, alias: str) -> bool:
+    """True when *word* is one edit away from *alias*.
+
+    Résumés contain joined or lightly misspelled names ("sqllite",
+    "postgressql"). One insertion, deletion or substitution is tolerated so a
+    typo does not silently erase a skill. The leading letter must match and
+    the alias must be at least six characters, which keeps short skills such
+    as Java or Git from matching unrelated words.
+    """
+    a, b = word.casefold(), alias.casefold()
+    if a[0] != b[0] or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b)) == 1
+    if len(a) < len(b):
+        a, b = b, a
+    return any(a[:i] + a[i + 1:] == b for i in range(len(a)))
+
+
 def mentions(skill: str, line: str) -> bool:
-    return any(
+    aliases = {skill, *SKILLS.get(skill, [])}
+    if any(
         re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", line, re.I)
-        for alias in SKILLS.get(skill, [skill])
+        for alias in aliases
+    ):
+        return True
+    # A joined word keeps the acronym visible ("postgresSQL", "HTML5"). Only
+    # count upper-case occurrences so ordinary words such as "draws" never
+    # become AWS, and never count "NoSQL" as SQL.
+    if skill.isupper() and skill.isalpha() and len(skill) >= 3:
+        for match in re.finditer(re.escape(skill), line):
+            if line[max(0, match.start() - 2):match.start()].casefold() != "no":
+                return True
+    words = re.findall(r"[A-Za-z]{5,}", line)
+    return any(
+        _near_word(word, alias)
+        for alias in aliases
+        for word in words
+        if len(alias) >= 6 and alias.isalpha()
     )
 
 

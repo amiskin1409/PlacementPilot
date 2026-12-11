@@ -1,18 +1,16 @@
-"""Optional AI assistance with a deterministic, offline-first fallback.
+"""Optional AI wording assistance with a deterministic, offline-first fallback.
 
 No student text leaves the machine unless the operator explicitly configures
 an OpenAI-compatible endpoint (OPENAI_API_KEY / LLM_BASE_URL).
 """
 from __future__ import annotations
 
-import json
-import os
 import re
 
-import httpx
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from .. import llm
 from ..catalog import role as role_pack
 from ..evidence import ACTION
 
@@ -25,14 +23,6 @@ METRIC = re.compile(r"(\d+(?:\.\d+)?\s?%|\b\d{2,}\b|₹|\$)", re.I)
 class PolishRequest(BaseModel):
     lines: list[str] = Field(min_length=1, max_length=12)
     role: str = "software-engineer"
-
-
-def provider() -> dict:
-    key = os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY")
-    base = os.getenv("LLM_BASE_URL") or os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1"
-    model = os.getenv("LLM_MODEL") or os.getenv("OPENAI_MODEL") or "gpt-4o-mini"
-    enabled = bool(key or os.getenv("LLM_BASE_URL"))
-    return {"enabled": enabled, "provider": "llm" if enabled else "rules", "model": model, "base": base, "key": key}
 
 
 def clean(line: str) -> dict:
@@ -68,9 +58,6 @@ def rule_suggestions(lines: list[str]) -> list[dict]:
 
 
 def llm_suggestions(lines: list[str], role: str) -> list[dict] | None:
-    settings = provider()
-    if not settings["enabled"]:
-        return None
     pack = role_pack(role)
     role_name = pack["name"] if pack else role
     prompt = (
@@ -81,39 +68,19 @@ def llm_suggestions(lines: list[str], role: str) -> list[dict] | None:
         "Keep the same order and one entry per input bullet.\n\nBullets:\n"
         + "\n".join(f"- {line}" for line in lines)
     )
-    headers = {"Content-Type": "application/json"}
-    if settings["key"]:
-        headers["Authorization"] = f"Bearer {settings['key']}"
-    try:
-        response = httpx.post(
-            settings["base"].rstrip("/") + "/chat/completions",
-            headers=headers,
-            json={
-                "model": settings["model"],
-                "temperature": 0.2,
-                "messages": [
-                    {"role": "system", "content": "You are a careful résumé editor. Never fabricate experience."},
-                    {"role": "user", "content": prompt},
-                ],
-            },
-            timeout=15,
-        )
-        response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"]
-        content = content.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-        data = json.loads(content)
-        suggestions = data.get("suggestions", [])
-        if isinstance(suggestions, list) and suggestions:
-            return suggestions
-    except Exception:
-        return None
+    data = llm.chat_json(
+        "You are a careful résumé editor. Never fabricate experience.", prompt
+    )
+    suggestions = (data or {}).get("suggestions")
+    if isinstance(suggestions, list) and suggestions:
+        return suggestions
     return None
 
 
 @router.get("/status")
 def status():
-    settings = provider()
-    return {"enabled": settings["enabled"], "provider": settings["provider"], "model": settings["model"]}
+    config = llm.settings()
+    return {"enabled": config["enabled"], "provider": config["provider"], "model": config["model"]}
 
 
 @router.post("/polish")

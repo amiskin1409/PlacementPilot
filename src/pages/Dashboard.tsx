@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { Dashboard, Role } from '../api'
+import type { Dashboard } from '../api'
 import { api } from '../api'
-import { Bar, CountUp, Empty, ErrorNote, Loading, Panel, Radar, Ring, Sparkline, Tag } from '../components'
+import { Bar, CountUp, Empty, ErrorNote, Loading, Panel, Radar, Ring, Sparkline } from '../components'
 
 const ICONS: Record<string, string> = {
   Profile: '▤',
@@ -13,15 +13,13 @@ const ICONS: Record<string, string> = {
 }
 
 export default function DashboardPage({
-  roles,
   refresh,
   go,
   openAnalysis,
 }: {
-  roles: Role[]
   refresh: number
   go: (page: string) => void
-  openAnalysis: (id: string) => void
+  openAnalysis: (id: string, destination?: 'Analysis' | 'Roadmap') => void
 }) {
   const [data, setData] = useState<Dashboard | null>(null)
   const [error, setError] = useState('')
@@ -39,44 +37,38 @@ export default function DashboardPage({
   if (error) return <ErrorNote error={error} />
   if (!data) return <Loading label="Calculating readiness…" />
 
-  const roleName = roles.find((role) => role.id === data.recommended_role?.id)?.name ?? 'your target role'
   const trend = data.practice.recent.map((item) => item.percent)
 
+  const savedResume = Boolean(data.profile.checks.find(check => check.label === 'Master résumé saved')?.pass)
+  const target = data.analyses[0]
+  const planId = data.roadmap.analysis
+  const steps = [
+    { label: 'Résumé', done: savedResume, title: 'Add your résumé', detail: 'Upload your résumé or paste your experience to build your profile.', action: 'Open résumé', run: () => go('Profile') },
+    { label: 'Target', done: Boolean(target), title: 'Choose a role to prepare for', detail: 'Compare your experience with a company notice or a role template.', action: 'Choose target', run: () => go('Prepare') },
+    { label: 'Roadmap', done: Boolean(planId), title: 'Build your study plan', detail: target ? `Use the skill gaps in ${target.title} to plan your next study sessions.` : 'Generate a study plan from your target.', action: 'Open roadmap', run: () => openAnalysis(planId ?? target.id, 'Roadmap') },
+    { label: 'Practice', done: data.practice.attempts > 0, title: 'Take your first timed test', detail: 'Set a baseline. Your results show which topics need another session.', action: 'Configure test', run: () => go('Practice') },
+    { label: 'Applications', done: data.applications.total > 0, title: 'Track your first opportunity', detail: 'Record a role you found or choose one from matched jobs.', action: 'Open tracker', run: () => go('Tracker') },
+  ]
+  const next = steps.find(step => !step.done)
   return (
     <div className="stack">
-      <header className="page-head">
-        <div>
-          <p className="eyebrow">OVERVIEW</p>
-          <h1>Placement readiness</h1>
-          <p className="lede">One honest score across your résumé, practice tests, roadmap, applications and interviews.</p>
-        </div>
-        <button onClick={() => go('Practice')}>Take a mock test</button>
-      </header>
-
-      <Panel className="hero">
+      <header className="page-head"><div><p className="eyebrow">MY WORKSPACE</p><h1>Preparation overview</h1></div></header>
+      <Panel className="hero journey-hero">
         <div className="hero-grid">
           <div className="hero-copy">
-            <div className="hero-badges">
-              <Tag tone="good">{data.readiness.band}</Tag>
-              <span className="hero-kicker">Best fit: {roleName}</span>
-            </div>
-            <h2 className="hero-title">Your placement runway, one clear signal.</h2>
-            <p className="lede">
-              Every point is explainable and every next step is specific. Close the gaps you can prove, then rehearse until the interview feels routine.
-            </p>
-            <ol className="actions">
-              {data.next_actions.map((action) => <li key={action}>{action}</li>)}
-            </ol>
-            <div className="button-row">
-              <button onClick={() => go('Profile')}>Improve résumé</button>
-              <button className="quiet" onClick={() => go('Jobs')}>Browse matched jobs</button>
-            </div>
+            <p className="hero-kicker">{next ? 'Your next step' : 'Continue preparing'}</p>
+            <h2 className="hero-title">{next?.title ?? 'Review your progress'}</h2>
+            <p className="lede">{next?.detail ?? 'Revisit your study plan and update the skills you have practised.'}</p>
+            <button onClick={next?.run ?? steps[2].run}>{next?.action ?? 'Open roadmap'} →</button>
           </div>
-          <div className="hero-viz">
-            <Radar parts={data.readiness.parts} score={data.readiness.score} />
-            <p className="hero-viz-cap">Weighted across six signals</p>
-          </div>
+          <div className="hero-viz"><Radar parts={data.readiness.parts} score={data.readiness.score} /><p className="hero-viz-cap">Readiness across six signals</p></div>
         </div>
+        <ol className="journey-strip" aria-label="Preparation milestones">
+          {steps.map(step => <li key={step.label} className={step.done ? 'done' : step === next ? 'current' : ''}>
+            <span aria-hidden="true">{step.done ? '✓' : '○'}</span> {step.label}
+            <span className="sr-only">{step.done ? ' complete' : ' pending'}</span>
+          </li>)}
+        </ol>
       </Panel>
 
       <div className="readiness-grid">
@@ -161,12 +153,12 @@ export default function DashboardPage({
 
       <div className="grid-2">
         <Panel
-          title="Latest analyses"
+          title="Your strongest target matches"
           eyebrow="TAILORED RÉSUMÉS"
-          actions={<button className="quiet" onClick={() => go('Targets')}>New target</button>}
+          actions={<button className="quiet" onClick={() => go('Prepare')}>New target</button>}
         >
           {data.analyses.length === 0 ? (
-            <Empty title="Nothing analysed yet" action={<button onClick={() => go('Targets')}>Compare a job description</button>}>
+            <Empty title="Nothing analysed yet" action={<button onClick={() => go('Prepare')}>Compare a job description</button>}>
               Paste a placement notice to see required-skill coverage and ATS feedback.
             </Empty>
           ) : (
@@ -175,9 +167,9 @@ export default function DashboardPage({
                 <button className="list-row" key={item.id} onClick={() => openAnalysis(item.id)}>
                   <span>
                     <strong>{item.title}</strong>
-                    <small>Required {item.required_score ?? '—'}% · ATS {item.ats_score}%</small>
+                    <small>Required keywords {item.required_score ?? '—'}% · checklist {item.ats_score}%</small>
                   </span>
-                  <span className={`pill ${item.role_fit >= 60 ? 'good' : 'mid'}`}>{Math.round(item.role_fit)}% fit</span>
+                  <span className={`pill ${item.role_fit >= 60 ? 'good' : 'mid'}`}>{item.role_fit}% fit</span>
                 </button>
               ))}
             </div>
@@ -185,7 +177,7 @@ export default function DashboardPage({
         </Panel>
 
         <Panel
-          title={`Top matches for ${roleName}`}
+          title="Roles matching your profile"
           eyebrow="JOBS"
           actions={<button className="quiet" onClick={() => go('Jobs')}>See all</button>}
         >
@@ -208,7 +200,7 @@ export default function DashboardPage({
       </div>
 
       {data.roadmap.summary && (
-        <Panel title="Current roadmap" eyebrow="NEXT 4–8 WEEKS" actions={<button className="quiet" onClick={() => go('Roadmap')}>Open roadmap</button>}>
+        <Panel title="Current roadmap" eyebrow="NEXT 4–8 WEEKS" actions={<button className="quiet" onClick={() => planId && openAnalysis(planId, 'Roadmap')}>Open roadmap</button>}>
           <p>{data.roadmap.summary}</p>
           <Bar value={data.roadmap.progress.percent} label={`${data.roadmap.role_name ?? 'Roadmap'} progress`} />
         </Panel>

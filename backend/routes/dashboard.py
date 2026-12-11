@@ -66,7 +66,7 @@ def dashboard(u=Depends(student)):
         ).mappings().all()
         roadmap_row = query(
             db,
-            "SELECT plan FROM roadmaps WHERE student=:owner ORDER BY created DESC",
+            "SELECT plan,analysis FROM roadmaps WHERE student=:owner ORDER BY created DESC",
             owner=u["id"],
         ).mappings().first()
         app_rows = query(
@@ -172,6 +172,7 @@ def dashboard(u=Depends(student)):
         "analyses": analyses[:5],
         "practice": {"best": best_attempt, "attempts": len(attempt_rows), "recent": recent_attempts},
         "roadmap": {
+            "analysis": roadmap_row["analysis"] if roadmap_row else None,
             "progress": plan_progress,
             "summary": plan.get("summary") if plan else None,
             "role_name": plan.get("role_name") if plan else None,

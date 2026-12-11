@@ -5,15 +5,44 @@ catalogue lives in catalog.py and is shared with matching, roadmaps and jobs.
 """
 import re
 
-from .catalog import SKILLS, distinct, mentions
+from .catalog import SKILLS, distinct, mentions, skills_in
 
 SECTIONS = {
-    "education": ["education", "coursework", "relevant coursework", "academic qualifications"],
-    "skills": ["skills", "technical skills", "technologies"],
-    "projects": ["projects", "academic projects", "personal projects"],
-    "experience": ["experience", "work experience", "internships", "professional experience"],
-    "achievements": ["achievements", "awards", "certifications"],
+    "education": [
+        "education", "academic qualifications", "educational qualifications",
+        "academics", "coursework", "relevant coursework",
+    ],
+    "skills": [
+        "skills", "technical skills", "technical skill", "skills & tools",
+        "technical skills & tools", "tools & technologies", "technologies",
+        "programming languages", "core competencies", "key skills",
+        "technical proficiencies", "areas of expertise",
+    ],
+    "projects": [
+        "projects", "academic projects", "personal projects", "key projects",
+        "major projects", "selected projects", "project experience",
+    ],
+    "experience": [
+        "experience", "work experience", "professional experience",
+        "internships", "internship experience", "employment history",
+        "work history", "industrial experience", "training",
+    ],
+    "achievements": [
+        "achievements", "awards", "certifications", "awards & achievements",
+        "certifications & awards", "certifications and awards",
+        "honors & awards", "honours & awards", "accomplishments",
+        "positions of responsibility", "extra-curricular", "extracurricular",
+        "publications", "volunteer experience",
+    ],
 }
+
+# Longest alias first so "work experience" is not read as "experience" plus
+# stray text. This matters when a PDF puts the heading and content on one line.
+HEADINGS = sorted(
+    ((alias, key) for key, variants in SECTIONS.items() for alias in variants),
+    key=lambda item: len(item[0]),
+    reverse=True,
+)
 ACTION = re.compile(r"\b(built|created|designed|implemented|developed|wrote|tested|deployed|integrated|maintained|optimized|automated|queried|used|refactored)\b", re.I)
 UNSUPPORTED = re.compile(r"\b(no|not|never|without|planning|plan to|hope to|want to|will|tutorial|learning to)\b", re.I)
 DEMO_JD = """Java Backend Internship
@@ -32,18 +61,50 @@ DEMO_RESUMES = [
 ]
 
 
+def _clean_heading_text(line: str) -> str:
+    """Remove bullets/numbering and collapse whitespace before matching."""
+    text = line.strip().strip("•·*-–— \t")
+    text = re.sub(r"^\(?\d+[.)\]]\s*", "", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _heading(line: str):
+    """Return (section, remainder) when *line* is a known section heading.
+
+    Real PDFs often export headings as ALL CAPS, as "Skills: Java, SQL", or
+    with the heading and the first item on the same line. A heading must
+    either be the whole line or be followed by a colon/dash. This avoids
+    treating a bullet such as "Experience with Java" as a heading.
+    """
+    text = _clean_heading_text(line)
+    if not text:
+        return None
+    lower = text.lower().rstrip(":").strip()
+    for alias, key in HEADINGS:
+        if lower == alias:
+            return key, ""
+    for alias, key in HEADINGS:
+        match = re.match(r"^" + re.escape(alias) + r"\s*(?:[:–—-]\s*|\s+)(.+)$", text, re.I)
+        if match:
+            remainder = match.group(1).strip()
+            # "Experience with Java" is a bullet, not a heading.
+            if key == "experience" and re.match(r"^(with|in|using|of)\b", remainder, re.I):
+                continue
+            return key, remainder
+    return None
+
+
 def resume_sections(raw):
     out = {k: [] for k in ["summary", *SECTIONS]}
     section = "summary"
-    for line in raw.splitlines():
+    for line in (raw or "").splitlines():
         line = line.strip()
         if not line:
             continue
-        head, colon, tail = line.partition(":")
-        heading = next((k for k, variants in SECTIONS.items() if head.lower().strip() in variants), None)
-        if heading:
-            section = heading
-            line = tail.strip() if colon else ""
+        found = _heading(line)
+        if found:
+            section, remainder = found
+            line = remainder
         if line:
             out[section].append(line)
     return out
@@ -67,8 +128,7 @@ def parse_target(raw):
                 group = field
                 break
         if group in ("required", "preferred"):
-            matches = [k for k in SKILLS if mentions(k, line)]
-            out[group].extend(sorted(matches, key=lambda k: min(lower.index(a) for a in SKILLS[k] if a in lower)))
+            out[group].extend(skills_in(line))
         else:
             out[group].append(line)
     for key in ["required", "preferred"]:

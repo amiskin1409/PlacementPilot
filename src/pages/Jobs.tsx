@@ -26,6 +26,8 @@ export default function JobsPage({
   const [minFit, setMinFit] = useState(0)
   const [savedOnly, setSavedOnly] = useState(false)
   const [sort, setSort] = useState('fit')
+  const [includeLive, setIncludeLive] = useState(false)
+  const [refreshNonce, setRefreshNonce] = useState(0)
   const [tracked, setTracked] = useState<Record<string, Application>>({})
 
   useEffect(() => {
@@ -52,6 +54,7 @@ export default function JobsPage({
     if (experience) params.set('experience', experience)
     if (minFit) params.set('min_fit', String(minFit))
     if (savedOnly) params.set('saved_only', 'true')
+    if (includeLive) params.set('live', 'true')
     params.set('sort', sort)
     setBusy(true)
     api<JobsResponse>('jobs?' + params.toString())
@@ -61,7 +64,7 @@ export default function JobsPage({
     return () => {
       live = false
     }
-  }, [q, role, location, mode, experience, minFit, savedOnly, sort])
+  }, [q, role, location, mode, experience, minFit, savedOnly, sort, includeLive, refreshNonce])
 
   async function act(task: () => Promise<void>) {
     setBusy(true)
@@ -83,7 +86,24 @@ export default function JobsPage({
         ...current,
         jobs: current.jobs.map((item) => item.id === job.id ? { ...item, saved: value.saved } : item),
       } : current)
+      if (savedOnly) setRefreshNonce(current => current + 1)
       setNote(value.saved ? `${job.role} saved.` : `${job.role} removed from saved jobs.`)
+    })
+  }
+
+  function refreshLive() {
+    return act(async () => {
+      const value = await api<{ fetched: number }>('jobs/refresh', 'POST', {
+        role_id: role || roleId,
+        location,
+      })
+      setIncludeLive(true)
+      setRefreshNonce((current) => current + 1)
+      setNote(
+        value.fetched
+          ? `Imported ${value.fetched} live listing(s). Always apply on the official site.`
+          : 'The provider returned no listings; the curated set is still shown.',
+      )
     })
   }
 
@@ -104,7 +124,12 @@ export default function JobsPage({
           <h1>Matched openings</h1>
           <p className="lede">Ranked by evidence in your profile. Apply on the company's official page — PlacementPilot never auto-submits.</p>
         </div>
-        <button className="quiet" onClick={() => go('Tracker')}>Open tracker</button>
+        <div className="button-row">
+          <Tag tone={data?.live.enabled ? 'good' : 'info'}>
+            {data?.live.enabled ? `Live: ${data.live.provider}` : 'Curated roles'}
+          </Tag>
+          <button className="quiet" onClick={() => go('Tracker')}>Open tracker</button>
+        </div>
       </header>
 
       <ErrorNote error={error} />
@@ -151,6 +176,25 @@ export default function JobsPage({
           </select>
         </label>
         <label className="check inline"><input type="checkbox" checked={savedOnly} onChange={(event) => setSavedOnly(event.target.checked)} />Saved only</label>
+        <label
+          className="check inline"
+          title={
+            data?.live.enabled
+              ? 'Merge licensed live listings with the curated set.'
+              : 'Set JOBS_PROVIDER and JOBS_API_KEY to enable live listings.'
+          }
+        >
+          <input
+            type="checkbox"
+            checked={includeLive}
+            disabled={!data?.live.enabled}
+            onChange={(event) => setIncludeLive(event.target.checked)}
+          />
+          Include live jobs
+        </label>
+        {data?.live.enabled && (
+          <button className="quiet" disabled={busy} onClick={() => void refreshLive()}>Refresh live</button>
+        )}
       </Panel>
 
       {!data ? <Loading label="Scoring jobs…" /> : data.jobs.length === 0 ? (
@@ -159,7 +203,10 @@ export default function JobsPage({
         </Empty>
       ) : (
         <>
-          <p className="result-count">{data.total} opening(s) · demo dataset with official career links</p>
+          <p className="result-count">
+            {data.total} openings{data.live_count ? ` · ${data.live_count} live` : ' · curated company pages'} ·
+            always verify on the official site
+          </p>
           <div className="job-grid">
             {data.jobs.map((job) => (
               <article className="job" key={job.id}>
@@ -175,7 +222,8 @@ export default function JobsPage({
                   <Tag tone="info">{job.mode}</Tag>
                   <Tag>{job.experience}</Tag>
                   <Tag>{job.salary}</Tag>
-                  <Tag>Posted {when(new Date(job.posted).getTime() / 1000)}</Tag>
+                  {job.live && job.posted && <Tag>Posted {when(new Date(job.posted).getTime() / 1000)}</Tag>}
+                  {job.live ? <Tag tone="good">Live listing</Tag> : <Tag>Example role</Tag>}
                 </div>
                 <p className="muted">{job.description}</p>
                 <div className="skill-groups">
@@ -184,7 +232,7 @@ export default function JobsPage({
                   {job.match.missing.length > 0 && <p><strong>Missing:</strong> {job.match.missing.map((skill) => <Tag key={skill} tone="low">{skill}</Tag>)}</p>}
                 </div>
                 <div className="button-row job-actions">
-                  <a className="button" href={job.apply_url} target="_blank" rel="noreferrer">Apply on official site ↗</a>
+                  <a className="button" href={job.apply_url} target="_blank" rel="noreferrer">{job.live ? 'Open listing' : 'Company careers'} ↗</a>
                   <button className="quiet" disabled={busy} onClick={() => void toggleSave(job)}>{job.saved ? 'Saved ✓' : 'Save'}</button>
                   {tracked[job.id] ? (
                     <button className="quiet" onClick={() => go('Tracker')}>In tracker →</button>

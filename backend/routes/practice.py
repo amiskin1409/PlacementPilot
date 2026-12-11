@@ -18,14 +18,14 @@ from ..deps import query, student
 
 router = APIRouter(prefix="/api/practice", tags=["practice"])
 BANK = questions()
-SECTIONS = ["aptitude", "core", "technical", "debugging"]
+SECTIONS = ["aptitude", "core", "technical", "debugging", "coding"]
 RNG = random.SystemRandom()
 
 
 class StartRequest(BaseModel):
     role: str = "software-engineer"
     sections: list[str] = Field(default_factory=lambda: list(SECTIONS))
-    per_section: int = Field(default=5, ge=1, le=15)
+    per_section: int = Field(default=5, ge=1, le=20)
     duration_min: int = Field(default=20, ge=5, le=120)
 
 
@@ -59,6 +59,28 @@ def owned_attempt(db, attempt_id: str, owner: str):
     return row
 
 
+def served(db, owner: str) -> dict[str, int]:
+    """Most recent serve time for each question this student has seen."""
+    rows = query(
+        db,
+        "SELECT questions,started FROM attempts WHERE student=:owner ORDER BY started DESC LIMIT 60",
+        owner=owner,
+    ).mappings().all()
+    seen: dict[str, int] = {}
+    for row in rows:
+        for qid in json.loads(row["questions"]):
+            seen.setdefault(qid, row["started"])
+    return seen
+
+
+def pool_for(bank: list[dict], section: str, role: str) -> list[dict]:
+    pool = [
+        q for q in bank
+        if q["section"] == section and ("all" in q["roles"] or role in q["roles"])
+    ]
+    return pool or [q for q in bank if q["section"] == section]
+
+
 def history(db, owner: str, limit: int = 20) -> list[dict]:
     rows = query(
         db,
@@ -79,16 +101,16 @@ def history(db, owner: str, limit: int = 20) -> list[dict]:
 
 @router.get("/meta")
 def meta(role: str = "software-engineer", u=Depends(student)):
-    counts = {}
-    for section in SECTIONS:
-        counts[section] = sum(
-            1
-            for q in BANK
-            if q["section"] == section and ("all" in q["roles"] or role in q["roles"])
-        )
     with engine.connect() as db:
+        seen = served(db, u["id"])
         attempts = history(db, u["id"])
-    return {"sections": SECTIONS, "counts": counts, "attempts": attempts}
+    counts = {}
+    unseen = {}
+    for section in SECTIONS:
+        pool = pool_for(BANK, section, role)
+        counts[section] = len(pool)
+        unseen[section] = sum(1 for q in pool if q["id"] not in seen)
+    return {"sections": SECTIONS, "counts": counts, "unseen": unseen, "attempts": attempts}
 
 
 @router.post("/attempts")
@@ -98,17 +120,27 @@ def start(body: StartRequest, u=Depends(student)):
     sections = [section for section in dict.fromkeys(body.sections) if section in SECTIONS]
     if not sections:
         raise HTTPException(422, "Choose at least one section.")
+    with engine.connect() as db:
+        seen = served(db, u["id"])
     chosen: list[dict] = []
     for section in sections:
-        pool = [
-            q
-            for q in BANK
-            if q["section"] == section and ("all" in q["roles"] or body.role in q["roles"])
-        ] or [q for q in BANK if q["section"] == section]
-        RNG.shuffle(pool)
-        chosen.extend(pool[: body.per_section])
+        pool = pool_for(BANK, section, body.role)
+        fresh = [q for q in pool if q["id"] not in seen]
+        reused = sorted(
+            (q for q in pool if q["id"] in seen),
+            key=lambda q: seen.get(q["id"], 0),
+        )
+        RNG.shuffle(fresh)
+        chosen.extend(fresh[: body.per_section])
+        if len(fresh) < body.per_section:
+            chosen.extend(reused[: body.per_section - len(fresh)])
     if not chosen:
         raise HTTPException(422, "No questions available for that selection.")
+    # Guarantee a question never appears twice inside one attempt.
+    unique: dict[str, dict] = {}
+    for question in chosen:
+        unique.setdefault(question["id"], question)
+    chosen = list(unique.values())
     RNG.shuffle(chosen)
     now = int(time.time())
     attempt_id = str(uuid.uuid4())

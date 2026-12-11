@@ -57,7 +57,7 @@ def create_plan(analysis_id: str, body: PlanRequest, u=Depends(student)):
         raise HTTPException(404, "Unknown role.")
     with engine.begin() as db:
         snapshot, _ = owned_analysis(db, analysis_id, u["id"])
-        insight = match.insights(snapshot, pack)
+        insight = match.insights(snapshot)
         plan = generate(insight, pack["id"], body.hours_per_week, body.target_date)
         roadmap_id = str(uuid.uuid4())
         created = int(time.time())

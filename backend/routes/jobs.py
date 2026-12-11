@@ -9,16 +9,42 @@ import time
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, HttpUrl, StringConstraints
+from typing import Annotated
 
-from .. import match
+from .. import job_sources, match
 from ..catalog import jobs as job_data
+from ..catalog import role as role_pack
 from ..db import engine
 from ..deps import query, student
 
 router = APIRouter(prefix="/api", tags=["jobs"])
 JOBS = {job["id"]: job for job in job_data()}
 STATUSES = ["saved", "applied", "oa", "interview", "offer", "rejected"]
+
+
+def lookup_job(db, job_id: str) -> dict:
+    if job_id in JOBS:
+        return JOBS[job_id]
+    row = query(db, "SELECT payload FROM imported_jobs WHERE id=:id", id=job_id).first()
+    if not row:
+        raise HTTPException(404, "Job unavailable.")
+    return json.loads(row[0])
+
+
+def cached_live(db, owner: str) -> list[dict]:
+    cutoff = int(time.time()) - job_sources.config()["ttl_hours"] * 3600
+    rows = query(db, "SELECT payload FROM imported_jobs WHERE fetched >= :cutoff OR id IN "
+                     "(SELECT job FROM saved_jobs WHERE student=:owner) ORDER BY fetched DESC",
+                 cutoff=cutoff, owner=owner).all()
+    return [json.loads(row[0]) for row in rows]
+
+
+class PersonalApplication(BaseModel):
+    company: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+    role: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+    apply_url: HttpUrl | None = None
+    status: str = Field(default="saved", pattern=r"^(saved|applied|oa|interview|offer|rejected)$")
 
 
 class ApplicationRequest(BaseModel):
@@ -52,13 +78,16 @@ def list_jobs(
     min_fit: int = 0,
     saved_only: bool = False,
     sort: str = "fit",
+    live: bool = False,
     u=Depends(student),
 ):
     profile = json.loads(u["profile"])
     with engine.connect() as db:
         saved = saved_ids(db, u["id"])
+        extra = cached_live(db, u["id"]) if live or saved_only else []
+    source = list(JOBS.values()) + extra
     results = []
-    for job in JOBS.values():
+    for job in source:
         if role and role not in (job["role_id"], job["role"]):
             continue
         if location and location.lower() not in job["location"].lower():
@@ -85,32 +114,59 @@ def list_jobs(
         results.sort(key=lambda item: item["match"]["fit"], reverse=True)
     return {
         "total": len(results),
+        "live_count": len(extra),
         "jobs": results,
+        "live": job_sources.status(),
         "filters": {
-            "roles": sorted({(job["role_id"], job["role"]) for job in JOBS.values()}),
-            "locations": sorted({job["location"] for job in JOBS.values()}),
-            "modes": sorted({job["mode"] for job in JOBS.values()}),
-            "experience": sorted({job["experience"] for job in JOBS.values()}),
+            "roles": sorted({(job["role_id"], job["role"]) for job in source}),
+            "locations": sorted({job["location"] for job in source}),
+            "modes": sorted({job["mode"] for job in source}),
+            "experience": sorted({job["experience"] for job in source}),
         },
     }
 
 
+class RefreshRequest(BaseModel):
+    role_id: str = "software-engineer"
+    location: str = ""
+
+
+@router.post("/jobs/refresh")
+def refresh_live(body: RefreshRequest, u=Depends(student)):
+    if not job_sources.status()["enabled"]:
+        raise HTTPException(422, "Live jobs are not configured. Set JOBS_PROVIDER and JOBS_API_KEY.")
+    pack = role_pack(body.role_id)
+    if not pack:
+        raise HTTPException(404, "Unknown role.")
+    jobs = job_sources.fetch(pack["name"], body.role_id, body.location)
+    now = int(time.time())
+    with engine.begin() as db:
+        for job in jobs:
+            query(
+                db,
+                "INSERT INTO imported_jobs (id,source,payload,fetched) VALUES (:id,:source,:payload,:fetched) "
+                "ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, fetched=excluded.fetched",
+                id=job["id"],
+                source=job["source"],
+                payload=json.dumps(job),
+                fetched=now,
+            )
+    return {"fetched": len(jobs), "jobs": jobs}
+
+
 @router.get("/jobs/{job_id}")
 def get_job(job_id: str, u=Depends(student)):
-    job = JOBS.get(job_id)
-    if not job:
-        raise HTTPException(404, "Job unavailable.")
     profile = json.loads(u["profile"])
     with engine.connect() as db:
+        job = lookup_job(db, job_id)
         saved = saved_ids(db, u["id"])
     return decorate(job, profile, saved)
 
 
 @router.post("/jobs/{job_id}/save")
 def toggle_save(job_id: str, u=Depends(student)):
-    if job_id not in JOBS:
-        raise HTTPException(404, "Job unavailable.")
     with engine.begin() as db:
+        lookup_job(db, job_id)
         existing = query(
             db, "SELECT 1 FROM saved_jobs WHERE student=:owner AND job=:job", owner=u["id"], job=job_id
         ).first()
@@ -132,8 +188,9 @@ def toggle_save(job_id: str, u=Depends(student)):
 def apply_row(row) -> dict:
     data = dict(row)
     job = JOBS.get(data["job"])
-    data["apply_url"] = job["apply_url"] if job else None
-    data["skills"] = job["skills"] if job else []
+    data["apply_url"] = data.get("apply_url") or (job["apply_url"] if job else None)
+    stored = data.pop("skill_list", None)
+    data["skills"] = json.loads(stored) if stored else (job["skills"] if job else [])
     return data
 
 
@@ -152,11 +209,9 @@ def tracker(u=Depends(student)):
 
 @router.post("/tracker")
 def add_application(body: ApplicationRequest, u=Depends(student)):
-    job = JOBS.get(body.job_id)
-    if not job:
-        raise HTTPException(404, "Job unavailable.")
     now = int(time.time())
     with engine.begin() as db:
+        job = lookup_job(db, body.job_id)
         existing = query(
             db,
             "SELECT * FROM applications WHERE student=:owner AND job=:job",
@@ -164,27 +219,18 @@ def add_application(body: ApplicationRequest, u=Depends(student)):
             job=body.job_id,
         ).mappings().first()
         if existing:
-            query(
-                db,
-                "UPDATE applications SET status=:status,updated=:updated,applied=COALESCE(applied,:now),notes=:notes "
-                "WHERE id=:id AND student=:owner",
-                status=body.status,
-                updated=now,
-                now=now,
-                notes=body.notes or existing["notes"],
-                id=existing["id"],
-                owner=u["id"],
-            )
             application_id = existing["id"]
         else:
             application_id = str(uuid.uuid4())
             query(
                 db,
-                "INSERT INTO applications (id,student,job,company,role,location,status,applied,updated,notes) "
-                "VALUES (:id,:owner,:job,:company,:role,:location,:status,:applied,:updated,:notes)",
+                "INSERT INTO applications (id,student,job,company,role,location,status,applied,updated,notes,apply_url,skill_list) "
+                "VALUES (:id,:owner,:job,:company,:role,:location,:status,:applied,:updated,:notes,:url,:skills)",
                 id=application_id,
                 owner=u["id"],
                 job=job["id"],
+                url=job["apply_url"],
+                skills=json.dumps(job["skills"]),
                 company=job["company"],
                 role=job["role"],
                 location=job["location"],
@@ -200,6 +246,20 @@ def add_application(body: ApplicationRequest, u=Depends(student)):
             owner=u["id"],
         ).mappings().first()
     return apply_row(row)
+
+
+@router.post("/tracker/personal")
+def add_personal(body: PersonalApplication, u=Depends(student)):
+    application_id = str(uuid.uuid4())
+    now = int(time.time())
+    with engine.begin() as db:
+        query(db, "INSERT INTO applications (id,student,job,company,role,status,applied,updated,apply_url) "
+                  "VALUES (:id,:owner,:job,:company,:role,:status,:applied,:now,:url)",
+              id=application_id, owner=u["id"], job="personal-" + application_id,
+              company=body.company, role=body.role, status=body.status,
+              applied=None if body.status == "saved" else now, now=now,
+              url=str(body.apply_url) if body.apply_url else None)
+    return {"id": application_id}
 
 
 @router.patch("/tracker/{application_id}")

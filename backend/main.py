@@ -27,6 +27,7 @@ from .routes import insights as insights_routes
 from .routes import interview as interview_routes
 from .routes import jobs as jobs_routes
 from .routes import practice as practice_routes
+from .routes import review as review_routes
 from .routes import roadmap as roadmap_routes
 
 app = FastAPI(title="PlacementPilot")
@@ -102,8 +103,7 @@ def parse_target(body: Source, u=Depends(student)):
     return ev.parse_target(body.raw)
 
 
-@app.post("/api/upload")
-async def upload(file: UploadFile, u=Depends(student)):
+async def document_text(file: UploadFile, allow_txt: bool = False) -> str:
     data = await file.read(5_000_001)
     if len(data)>5_000_000:
         raise HTTPException(413, "Upload a file under 5 MB or paste its text.")
@@ -120,14 +120,30 @@ async def upload(file: UploadFile, u=Depends(student)):
                     raise HTTPException(413, "Document too large after expansion.")
             doc = Document(io.BytesIO(data))
             raw = "\n".join([p.text for p in doc.paragraphs] + [cell.text for table in doc.tables for row in table.rows for cell in row.cells])
+        elif allow_txt and name.endswith(".txt"):
+            raw = data.decode("utf-8-sig")
         else:
-            raise HTTPException(415, "Choose PDF or DOCX, or paste text.")
+            formats = "PDF, DOCX or TXT" if allow_txt else "PDF or DOCX"
+            raise HTTPException(415, f"Choose {formats}, or paste text.")
     except HTTPException:
         raise
     except Exception:
         raise HTTPException(422, "Could not read the document. Paste its text instead.")
-    if not raw.strip() or len(raw)>100000:
-        raise HTTPException(422, "No usable text extracted. Paste your resume text instead.")
+    if not raw.strip():
+        raise HTTPException(422, "No readable text found. Paste the text instead.")
+    if len(raw) > 100000:
+        raise HTTPException(422, "Use up to 100,000 characters. Paste a shorter excerpt.")
+    return raw
+
+
+@app.post("/api/documents/text")
+async def read_document(file: UploadFile, u=Depends(student)):
+    return {"raw": await document_text(file, allow_txt=True)}
+
+
+@app.post("/api/upload")
+async def upload(file: UploadFile, u=Depends(student)):
+    raw = await document_text(file)
     return dict(raw=raw, sections=ev.resume_sections(raw))
 
 
@@ -140,14 +156,22 @@ def save_profile(body: Profile, u=Depends(student)):
     return {"ok": True}
 
 
+class CheckerReference(BaseModel):
+    name: str = Field(default="", max_length=150)
+    fit: float | None = Field(default=None, ge=0, le=100)
+    ats: float | None = Field(default=None, ge=0, le=100)
+    notes: str = Field(default="", max_length=100000)
+
+
 class Target(Source):
+    reference: CheckerReference | None = None
     title: str = Field(min_length=1, max_length=180)
     kind: Literal["Placement notice", "Role template"]
     target: dict[str, list[str]]
 
 
 def present(id, s, revision):
-    return dict(id=id, revision=revision, **s, report=ev.report(s), proposals=ev.proposals(s))
+    return dict(id=id, revision=revision, **s, report=ev.report(s), proposals=ev.proposals(s), tailored=ev.version(s))
 
 
 @app.post("/api/analyses")
@@ -162,6 +186,8 @@ def create(body: Target, u=Depends(student)):
         target[group] = ev.distinct(target[group])
     s = dict(title=body.title, kind=body.kind, notice=body.raw, target=target, sections=profile["sections"],
              original=profile["raw"], decisions={}, approved=[])
+    if body.reference:
+        s["reference"] = body.reference.model_dump()
     id = str(uuid.uuid4())
     with engine.begin() as db:
         query(db, "INSERT INTO analyses (id,student,title,snapshot) VALUES (:id,:student,:title,:data)",
@@ -183,12 +209,18 @@ def get_analysis(id: str, u=Depends(student)):
 
 
 class Change(BaseModel):
-    action: Literal["decision", "approval"]
+    action: Literal["decision", "approval", "detail", "reference"]
     revision: int
-    key: str
+    key: str = ""
     kind: Literal["confirmed", "learning", "unresolved"] = "unresolved"
-    detail: str = Field(default="", max_length=1200)
+    detail: str = Field(default="", max_length=4000)
+    old: str = Field(default="", max_length=4000)
     enabled: bool = False
+    section: str = Field(default="projects", max_length=40)
+    name: str = Field(default="", max_length=150)
+    fit: float | None = Field(default=None, ge=0, le=100)
+    ats: float | None = Field(default=None, ge=0, le=100)
+    notes: str = Field(default="", max_length=100000)
 
 
 @app.patch("/api/analyses/{id}")
@@ -204,6 +236,40 @@ def change(id: str, body: Change, u=Depends(student)):
                 raise HTTPException(422, "Name the skill and describe a specific activity, for example what you built or tested.")
             s["decisions"][body.key] = dict(kind=body.kind, detail=body.detail.strip() if body.kind=="confirmed" else "")
             s["approved"] = [k for k in s["approved"] if k!="fact:"+body.key]
+        elif body.action == "detail":
+            section = body.section.strip().lower()
+            if section not in {"summary", *ev.SECTIONS}:
+                raise HTTPException(422, "Choose a résumé section.")
+            text = body.detail.strip()
+            if not text:
+                raise HTTPException(422, "Add the missing detail before saving.")
+            added = [line.strip() for line in text.splitlines() if line.strip()]
+            existing = s.setdefault("sections", {}).setdefault(section, [])
+            old = body.old.strip()
+            if old:
+                replaced = False
+                for index, line in enumerate(existing):
+                    if str(line).strip() == old:
+                        existing[index] = added[0]
+                        existing.extend(added[1:])
+                        replaced = True
+                        break
+                if not replaced:
+                    existing.extend(added)
+                if old in (s.get("original") or ""):
+                    s["original"] = s["original"].replace(old, text, 1)
+                else:
+                    s["original"] = ((s.get("original") or "").rstrip() + "\n" + text).strip()
+            else:
+                existing.extend(added)
+                s["original"] = ((s.get("original") or "").rstrip() + "\n" + text).strip()
+        elif body.action == "reference":
+            s["reference"] = {
+                "name": body.name.strip(),
+                "fit": body.fit,
+                "ats": body.ats,
+                "notes": body.notes.strip(),
+            }
         else:
             if body.key not in [item["key"] for item in ev.proposals(s)]:
                 raise HTTPException(422, "Unknown change.")
@@ -250,5 +316,6 @@ for module in (
     interview_routes,
     dashboard_routes,
     ai_routes,
+    review_routes,
 ):
     app.include_router(module.router)

@@ -1,0 +1,115 @@
+"""Résumé review, improved draft and its PDF.
+
+Reviews are cached per analysis revision, so changing an evidence decision
+invalidates the old review automatically.
+"""
+from __future__ import annotations
+
+import io
+import json
+import time
+from xml.sax.saxutils import escape
+
+from fastapi import APIRouter, Depends, Response
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+
+from .. import match, review
+from ..db import engine
+from ..deps import owned_analysis, query, student
+
+router = APIRouter(prefix="/api", tags=["review"])
+
+CONTENT_ORDER = [
+    "summary", "skills", "projects", "experience", "education", "achievements",
+]
+
+
+def _role_name(snapshot: dict) -> str:
+    return snapshot.get("title") or "target role"
+
+
+def _build(db, analysis_id: str, owner: str, snapshot: dict, revision: int) -> dict:
+    insight = match.insights(snapshot)
+    payload = review.build_review(snapshot, insight, _role_name(snapshot))
+    payload["format_version"] = 4
+    payload["revision"] = revision
+    now = int(time.time())
+    query(
+        db,
+        "DELETE FROM analysis_reviews WHERE analysis=:analysis AND revision=:revision",
+        analysis=analysis_id,
+        revision=revision,
+    )
+    query(
+        db,
+        "INSERT INTO analysis_reviews (analysis,student,revision,provider,payload,created) "
+        "VALUES (:analysis,:student,:revision,:provider,:payload,:created)",
+        analysis=analysis_id,
+        student=owner,
+        revision=revision,
+        provider=payload["provider"],
+        payload=json.dumps(payload),
+        created=now,
+    )
+    return payload
+
+
+def _cached(analysis_id: str, owner: str, revision: int, db) -> dict | None:
+    row = query(
+        db,
+        "SELECT payload FROM analysis_reviews WHERE analysis=:analysis AND student=:owner AND revision=:revision",
+        analysis=analysis_id,
+        owner=owner,
+        revision=revision,
+    ).mappings().first()
+    payload = json.loads(row["payload"]) if row else {}
+    return payload if payload.get("format_version") == 4 else None
+
+
+@router.get("/analyses/{analysis_id}/review")
+def get_review(analysis_id: str, u=Depends(student)):
+    with engine.connect() as db:
+        _, revision = owned_analysis(db, analysis_id, u["id"])
+        cached = _cached(analysis_id, u["id"], revision, db)
+    if cached:
+        return cached
+    with engine.begin() as db:
+        snapshot, revision = owned_analysis(db, analysis_id, u["id"])
+        return _build(db, analysis_id, u["id"], snapshot, revision)
+
+
+@router.post("/analyses/{analysis_id}/review")
+def refresh_review(analysis_id: str, u=Depends(student)):
+    with engine.begin() as db:
+        snapshot, revision = owned_analysis(db, analysis_id, u["id"])
+        return _build(db, analysis_id, u["id"], snapshot, revision)
+
+
+@router.get("/analyses/{analysis_id}/resume.pdf")
+def suggested_pdf(analysis_id: str, u=Depends(student)):
+    with engine.begin() as db:
+        snapshot, revision = owned_analysis(db, analysis_id, u["id"])
+        payload = _cached(analysis_id, u["id"], revision, db) or _build(
+            db, analysis_id, u["id"], snapshot, revision
+        )
+    written = payload["rewritten"]
+    styles = getSampleStyleSheet()
+    flow = []
+    for section in CONTENT_ORDER:
+        lines = [line for line in written.get(section, []) if str(line).strip()]
+        if not lines:
+            continue
+        if section != "summary":
+            flow.append(Paragraph(escape(section.title()), styles["Heading2"]))
+        for index, line in enumerate(lines):
+            style = "Heading1" if section == "summary" and index == 0 and len(line) <= 60 else "BodyText"
+            flow.extend([Paragraph(escape(line), styles[style]), Spacer(1, 3)])
+    stream = io.BytesIO()
+    SimpleDocTemplate(stream, pagesize=A4, title=written.get("title") or "Suggested résumé").build(flow)
+    return Response(
+        stream.getvalue(),
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="suggested-resume.pdf"'},
+    )

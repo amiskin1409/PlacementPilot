@@ -71,5 +71,53 @@
       {"title": "Churn prediction", "skills": ["Python", "Pandas", "Machine Learning", "Statistics"], "brief": "Build a baseline, compare models and report precision/recall trade-offs."},
       {"title": "Resume screening assistant", "skills": ["Python", "Machine Learning", "SQL", "Data Visualization"], "brief": "Classify resumes by role with an explainable, leakage-free evaluation."}
     ]
+  },
+  "ml-engineer": {
+    "name": "ML Engineer",
+    "summary": "Engineering roles that take models from notebook to production using Python, data pipelines, containers and reliable evaluation.",
+    "required": ["Python", "Machine Learning", "SQL", "Docker"],
+    "preferred": ["Pandas", "NumPy", "Deep Learning", "AWS", "Data Engineering", "Git"],
+    "keywords": ["ml engineer", "machine learning engineer", "mlops", "ai engineer"],
+    "interviewTopics": ["Python", "Machine Learning", "SQL", "System Design", "Docker", "Projects"],
+    "projectIdeas": [
+      {"title": "Model serving API", "skills": ["Python", "Machine Learning", "REST APIs", "Docker"], "brief": "Train a small model, expose a prediction endpoint and containerise it with a health check."},
+      {"title": "Batch feature pipeline", "skills": ["Python", "Pandas", "SQL", "Data Engineering"], "brief": "Build a scheduled job that cleans raw data, computes features and stores them for training."}
+    ]
+  },
+  "devops-engineer": {
+    "name": "DevOps Engineer",
+    "summary": "Platform roles focused on Linux, containers, CI/CD and repeatable, reliable deployments.",
+    "required": ["Linux", "Docker", "CI/CD", "Git"],
+    "preferred": ["Kubernetes", "AWS", "Terraform", "Python", "System Design", "Testing"],
+    "keywords": ["devops", "platform engineer", "site reliability", "sre", "cloud engineer"],
+    "interviewTopics": ["Linux", "Docker", "CI/CD", "Kubernetes", "Networking", "Projects"],
+    "projectIdeas": [
+      {"title": "Containerised CI pipeline", "skills": ["Docker", "CI/CD", "Git", "Testing"], "brief": "Build, test and publish a small service automatically on every push."},
+      {"title": "Infrastructure as code", "skills": ["Terraform", "AWS", "Linux", "Kubernetes"], "brief": "Describe a two-service environment in code and document how to recreate it."}
+    ]
+  },
+  "qa-engineer": {
+    "name": "QA Engineer",
+    "summary": "Quality roles that combine test design, automation, SQL and clear defect reporting.",
+    "required": ["Testing", "SQL", "Git", "Debugging"],
+    "preferred": ["Selenium", "Python", "REST APIs", "Agile", "Communication", "JUnit"],
+    "keywords": ["qa engineer", "test engineer", "quality assurance", "sdet", "automation tester"],
+    "interviewTopics": ["Testing", "SQL", "Debugging", "REST", "Automation", "Projects"],
+    "projectIdeas": [
+      {"title": "API test suite", "skills": ["Testing", "REST APIs", "Python", "SQL"], "brief": "Cover happy paths, validation errors and auth failures, then run it in CI."},
+      {"title": "UI regression pack", "skills": ["Selenium", "Testing", "Git", "Agile"], "brief": "Automate the five most important user journeys and report failures clearly."}
+    ]
+  },
+  "business-analyst": {
+    "name": "Business Analyst",
+    "summary": "Analyst roles that turn data into decisions using SQL, spreadsheets, visualisation and clear communication.",
+    "required": ["SQL", "Excel", "Data Analysis", "Communication"],
+    "preferred": ["Power BI", "Tableau", "Statistics", "Agile", "Problem Solving", "Data Visualization"],
+    "keywords": ["business analyst", "product analyst", "mis analyst", "insights analyst"],
+    "interviewTopics": ["SQL", "Excel", "Statistics", "Case study", "Stakeholders", "Communication"],
+    "projectIdeas": [
+      {"title": "Placement funnel analysis", "skills": ["SQL", "Excel", "Data Visualization", "Communication"], "brief": "Measure drop-off at each stage and recommend one intervention with numbers."},
+      {"title": "KPI dashboard", "skills": ["Power BI", "SQL", "Data Analysis", "Statistics"], "brief": "Define five KPIs, build one dashboard and explain the caveats in a short note."}
+    ]
   }
 }

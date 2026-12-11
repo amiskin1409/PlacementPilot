@@ -67,6 +67,7 @@ export default function TrackerPage({ go, onChanged }: { go: (page: string) => v
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
+  const [adding, setAdding] = useState(false)
   const [dragId, setDragId] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
 
@@ -120,14 +121,34 @@ export default function TrackerPage({ go, onChanged }: { go: (page: string) => v
       <header className="page-head">
         <div>
           <p className="eyebrow">APPLICATIONS</p>
-          <h1>Track every move</h1>
+          <h1>Application tracker</h1>
           <p className="lede">A simple pipeline from saved to offer. Drag a card between columns, or use its status menu on mobile.</p>
         </div>
-        <button onClick={() => go('Jobs')}>Find jobs</button>
+        <button aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? 'Close form' : 'Add application'}</button>
       </header>
 
       <ErrorNote error={error} />
       {(note || busy) && <p className="status">{busy ? 'Updating…' : note}</p>}
+
+      {adding && <Panel title="Add an opportunity">
+        <form onSubmit={event => {
+          event.preventDefault()
+          const fields = new FormData(event.currentTarget)
+          void act(async () => {
+            await api('tracker/personal', 'POST', { company: fields.get('company'), role: fields.get('role'), status: fields.get('status'), apply_url: fields.get('url') || null })
+            setAdding(false)
+            setNote('Application added.')
+          })
+        }}>
+          <div className="form-grid">
+            <label><span>Company</span><input name="company" required maxLength={160} pattern=".*\S.*" /></label>
+            <label><span>Job title</span><input name="role" required maxLength={160} pattern=".*\S.*" /></label>
+            <label><span>Job link (optional)</span><input name="url" type="url" pattern="https?://.+" placeholder="https://" /></label>
+            <label><span>Stage</span><select name="status">{data.statuses.map(stage => <option value={stage} key={stage}>{STATUS_LABELS[stage]}</option>)}</select></label>
+          </div>
+          <button disabled={busy}>Save application</button>
+        </form>
+      </Panel>}
 
       <div className="grid-6">
         {data.statuses.map((status) => (
@@ -140,7 +161,7 @@ export default function TrackerPage({ go, onChanged }: { go: (page: string) => v
 
       {total === 0 ? (
         <Empty title="Nothing tracked yet" action={<button onClick={() => go('Jobs')}>Browse matched jobs</button>}>
-          Add an opening from the Jobs page, then move it through the pipeline as you apply.
+          Choose Add application for a campus notice, referral or role you found yourself. You can also save a matched job.
         </Empty>
       ) : (
         <div className="kanban">
@@ -189,15 +210,7 @@ export default function TrackerPage({ go, onChanged }: { go: (page: string) => v
         </div>
       )}
 
-      <Panel title="How to use the pipeline" eyebrow="PLAYBOOK">
-        <ol className="actions">
-          <li><strong>Saved</strong> — interesting role, not applied yet.</li>
-          <li><strong>Applied</strong> — submitted on the official site; add the date in notes.</li>
-          <li><strong>OA</strong> — online assessment scheduled or completed.</li>
-          <li><strong>Interview</strong> — book a live mock on incruit.online first.</li>
-          <li><strong>Offer / Rejected</strong> — close the loop and note what to improve.</li>
-        </ol>
-      </Panel>
+
     </div>
   )
 }

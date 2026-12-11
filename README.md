@@ -4,64 +4,50 @@ A local, single-college career-readiness workspace for students preparing for pl
 
 Phase 1 began as a résumé–JD comparator. It is now a full vertical slice: analyse a role, see exactly which claims you can prove, turn the gaps into a study plan, test yourself under a server-enforced timer, find openings that fit, and practise with a human before the real interview.
 
+## From upload to application
+
+1. Open **Prepare** and upload a text-based PDF or DOCX, or paste your résumé.
+2. Review the extracted sections. If the PDF parser missed a project, internship or metric, upload the supporting text or type it in **Add anything the parser missed**, then save.
+3. Choose a role template or enter a company notice and target name.
+4. Review the extracted requirements and select **Compare with my résumé**.
+5. Inspect coverage, evidence and gaps for this target. You can record a correction before continuing.
+6. Select **Continue to export**, approve any edits you want, check the final preview and download the tailored PDF.
+
+From the export screen, continue to the study plan, generate a roadmap, take a timed test, review the result and open interview prep. Matched jobs can be added to the application tracker. You can also enter a campus opportunity directly.
+
 ## What it does
 
-- **Master profile** — upload or paste a résumé, correct the extracted sections, and keep one source of truth. Every target keeps its own tailored version.
-- **Targets and analysis** — start from one of six role packs or paste a company notice. Review the extracted requirements, then compare them with the evidence in your profile.
-- **Evidence, not keywords** — each required and preferred skill is scored as proven (1), mentioned (0.5) or missing (0). Partial credit can come from a related skill, and the reason is always shown.
-- **Explainable role fit and ATS checks** — a separate matching layer adds role fit, ATS checks and prioritised gaps without changing the original evidence scores.
+- **Guided Prepare wizard** — add a résumé, pick a target and compare it with the evidence in three steps. The wizard replaces the old separate Master résumé and Targets pages; Analysis remains the results view and deep links still work.
+- **Ranked role fit** — every role pack is scored against the saved résumé, so the student sees “your résumé suits Data Scientist X%” across all packs and can switch the target in one click.
+- **Keyword fit plus evidence** - role fit is the share of the target's skills found in the full résumé text (the same thing a keyword-based ATS counts), weighted 3:1 for required versus preferred. Evidence is reported separately as proven (1), mentioned (0.5) or missing (0), so a listed skill can raise the keyword score without pretending it is proven in a project.
+- **Explainable ATS heuristic** — a separate matching layer splits readiness into **Format/Parse** and **Keyword match against the target**, with a concrete fix for every failing check. It is clearly labelled a heuristic, not a real ATS.
+- **AI review with a rewritten résumé** — after comparing, the app lists plus points, negative points and specific edits, then builds a suggested résumé on screen and as a selectable-text PDF. It never invents employers, dates, metrics or technologies; coaching prompts stay in the review. The PDF preserves the résumé header and omits learning needs and editing instructions.
 - **Tailored résumé and PDF** — approve only edits that are true to your experience; the master never changes. The PDF keeps selectable text.
 - **Roadmap** — ordered by role priority, with free resources, one mini project and a checkpoint per skill. Progress is tracked per step.
-- **Timed mock tests** — aptitude, core CS, role-specific technical and debugging questions from an original 66-question bank. The server owns the deadline and scoring; answers are revealed only after submit.
-- **Matched jobs** — a curated 13-role demo dataset scored against your proven skills, with official company career links. PlacementPilot never auto-submits an application.
-- **Application tracker** — a saved → applied → OA → interview → offer/rejected pipeline with notes per role.
+- **Timed mock tests** — 225 original questions across aptitude, core CS, role-specific technical, debugging and a new coding section (predict-output/fix-bug/complexity MCQs plus external judge links). A test never repeats a question, and unseen questions are served before repeats across attempts. The server owns the deadline and scoring; answers are revealed only after submit.
+- **Matched jobs** — 53 curated openings across 45 companies scored against your proven skills, with official career links. An optional licensed live provider (Adzuna, JSearch or Jooble) can be enabled with environment keys; curated data needs no setup. PlacementPilot never scrapes LinkedIn or Naukri and never auto-submits an application.
+- **Application tracker** — add a campus role or referral directly, or track a matched listing through a saved → applied → OA → interview → offer/rejected pipeline with notes per role.
 - **Live interview prep** — a role-specific question pack and checklist, plus a deep link to the partner platform at [incruit.online](https://www.incruit.online/) and session logging.
-- **Optional AI** — an OpenAI-compatible endpoint can rewrite a bullet when configured. Without a key, deterministic offline rules are used instead. Résumé data is never sent anywhere unless you configure a provider.
+- **Offline-first AI** — deterministic rules always produce the review, ATS explanations and polish suggestions. An OpenAI-compatible endpoint only upgrades wording when configured; without a key nothing leaves your machine.
 
-## Start the demo on this computer
+## Run on your computer
 
-The project includes an installed Python virtual environment on this machine. Run these commands in PowerShell. SQLite keeps the demo usable without a database service, and data persists in `placement-demo.db` between runs.
+On this Windows installation, double-click **Start Placement Pilot.cmd** in the project folder. It builds the client and starts the app at <http://127.0.0.1:8010>. Keep the terminal open while using the app. Press Ctrl+C to stop it.
 
-```powershell
-Set-Location -LiteralPath 'C:\Users\HP\Desktop\Placement Pilot'
-$env:DATABASE_URL = 'sqlite:///./placement-demo.db'
-.\.venv\Scripts\python.exe -m backend.demo
-.\.venv\Scripts\python.exe -m uvicorn backend.serve:app --host 127.0.0.1 --port 8000
-```
+Create an account with your own email and password, then follow **Prepare**: upload or paste your résumé, check the extracted sections, choose the role that fits best, and compare it with a role template or a company's placement notice. Practice library offers local timed tests (including coding), linked exercises and interview FAQs.
 
-Open <http://127.0.0.1:8000> and use Ctrl+C to stop the server. The two demo accounts are **asha@demo.local** and **dev@demo.local**, both with **DemoPlacement123!**. New students can create private accounts; each account only sees its own workspace.
+The default SQLite file is `placement-local.db` beside this README. Back it up with the app stopped to preserve accounts and progress. The old `placement-demo.db` is separate. An explicit DATABASE_URL overrides the default.
 
-If you change the frontend, run `npm.cmd run build` before showing the compiled client. For live frontend development, run `npm.cmd run dev` in a second terminal and open the Vite URL; Vite proxies `/api` to port 8000.
-
-## Fresh Windows installation with PostgreSQL
-
-Install Python 3.14, Node.js 24, and Docker Desktop with Linux containers, or supply an existing PostgreSQL database. The first installation needs internet access for dependencies and the database image.
+For a fresh installation, install Python 3.14 and Node.js 24, then run:
 
 ```powershell
 py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.lock.txt
 npm.cmd ci
-npm.cmd run build
-Copy-Item .env.example .env
-Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
-docker compose up -d --wait db
-.\.venv\Scripts\python.exe -m backend.db
-.\.venv\Scripts\python.exe -m backend.demo
-.\.venv\Scripts\python.exe -m uvicorn backend.serve:app --host 127.0.0.1 --port 8000
+& '.\Start Placement Pilot.cmd'
 ```
 
-Set `DATABASE_URL` in `.env` for an existing server. Migration `backend.db` applies pending numbered SQL files transactionally, and demo seeding preserves existing profiles.
-
-## Ten-minute demonstration
-
-1. Sign in as **Asha**. **Master résumé** already holds her Java library tracker and SQL reporting evidence. Under **Targets**, choose a role pack or **Use demo internship**, then **Extract requirements** and **Save and compare**.
-2. On the analysis page, required coverage is **66.7%** and preferred coverage **25%** for the demo internship. Java and SQL each have a project excerpt. REST APIs is missing. Git earns half credit from the skills list; Spring Boot earns zero. Expand the target details to show the deadline and unknown eligibility.
-3. Open **Evidence**, choose **Confirm real experience** for REST APIs and enter something you could defend, such as “Built a REST endpoint to list overdue library loans.” Save. Required coverage becomes 100%. Approve the proposed statement on **Tailored résumé** and download the PDF; the new sentence stays selectable. Reopen the master to show it is unchanged.
-4. Open **Roadmap** and generate a plan. Move a step to **In progress** or **Done** and watch progress update on the dashboard.
-5. Open **Mock tests**, choose sections, start the timer and submit. Review the per-topic breakdown — weak topics feed the next roadmap generation.
-6. Open **Matched jobs**, filter by role and fit, save an opening, then **Apply on official site** to confirm the app only deep-links to the company. Use **Add to tracker** to record the role as saved; it becomes applied only after you submit on the company site.
-7. Open **Tracker**, move the application across the pipeline and add a note. Open **Live interview**, check the prep list and open incruit.online to book a demo.
-8. Sign out and repeat the same target as **Dev**, choosing **Mark as a learning need** for REST APIs. Required coverage stays at 66.7%, and reopening the analysis shows the decision persisted.
+For live frontend development run `npm.cmd run dev` in a second terminal while the backend is running. Optional PostgreSQL configuration is in `.env.example` and `compose.yaml`.
 
 ## Optional AI configuration
 
@@ -78,18 +64,36 @@ $env:OPENAI_MODEL = 'gpt-4o-mini'
 
 The interview partner deep link uses `INTERVIEW_PLATFORM_URL` (default `https://www.incruit.online/`).
 
+## Optional live jobs
+
+The curated dataset works with zero setup. To merge licensed live listings, configure one provider before starting the server:
+
+```powershell
+# Adzuna needs both an app id and a key.
+$env:JOBS_PROVIDER = 'adzuna'
+$env:JOBS_APP_ID = '...'
+$env:JOBS_API_KEY = '...'
+# JSearch (RapidAPI) or Jooble need only the key.
+# $env:JOBS_PROVIDER = 'jsearch'   # or 'jooble'
+# $env:JOBS_COUNTRY = 'in'
+# $env:JOBS_TTL_HOURS = '6'
+```
+
+Live results are cached in `imported_jobs`, appear only when **Include live jobs** is ticked, and are clearly tagged. The app talks only to providers that license their data; it never scrapes LinkedIn or Naukri. `GET /api/jobs` reports whether live import is enabled, and `POST /api/jobs/refresh` returns `422` until keys are configured.
+
 ## API overview
 
 | Area | Endpoints |
 | --- | --- |
 | Auth | `POST /api/auth/{register,login}`, `POST /api/logout` |
-| Workspace | `GET /api/workspace`, `GET/PUT /api/profile`, `GET /api/profile/insights`, `GET /api/profile/recommend-role` |
+| Workspace | `GET /api/workspace`, `GET/PUT /api/profile`, `GET /api/profile/insights`, `GET /api/profile/role-fit`, `GET /api/profile/recommend-role` |
 | Parsing | `POST /api/upload`, `POST /api/parse/resume`, `POST /api/parse/target` |
 | Analysis | `GET/POST /api/analyses`, `GET/PATCH /api/analyses/{id}`, `GET /api/analyses/{id}/insights`, `GET /api/analyses/{id}/pdf` |
+| Review | `GET/POST /api/analyses/{id}/review`, `GET /api/analyses/{id}/resume.pdf` |
 | Catalogue | `GET /api/roles`, `GET /api/roles/{id}`, `GET /api/skills`, `GET /api/resources/{skill}`, `GET /api/catalog` |
 | Roadmap | `GET/POST /api/analyses/{id}/roadmap`, `GET /api/roadmaps`, `PATCH /api/roadmaps/{id}` |
 | Practice | `GET /api/practice/meta`, `POST /api/practice/attempts`, `GET /api/practice/attempts/{id}`, `POST /api/practice/attempts/{id}/submit` |
-| Jobs | `GET /api/jobs`, `GET /api/jobs/{id}`, `POST /api/jobs/{id}/save` |
+| Jobs | `GET /api/jobs?live=true`, `GET /api/jobs/{id}`, `POST /api/jobs/{id}/save`, `POST /api/jobs/refresh` |
 | Tracker | `GET/POST /api/tracker`, `PATCH/DELETE /api/tracker/{id}` |
 | Interview | `GET /api/interview`, `POST /api/interview/sessions`, `PATCH /api/interview/sessions/{id}` |
 | Dashboard / AI | `GET /api/dashboard`, `POST /api/ai/polish`, `GET /api/ai/status`, `GET /api/health` |
@@ -98,13 +102,15 @@ The interview partner deep link uses `INTERVIEW_PLATFORM_URL` (default `https://
 
 React 19 and TypeScript render the dashboard; FastAPI serves the API; SQLAlchemy runs parameterised queries against PostgreSQL, with SQLite as the local fallback using the same migrations and application logic. Passwords use a random salt and scrypt. An HTTP-only session cookie maps to an expiring hashed token, and every read, edit and download is scoped to the signed-in student. Revisions detect competing updates.
 
-**`backend/evidence.py`** contains the skill catalogue, alias normalisation, heading parser, evidence rules and edit proposals. A named skill in a specific project, experience or coursework activity earns 1 point; a mention alone earns 0.5; missing evidence earns 0. Required coverage is `100 × total points / distinct required skills`, and preferred coverage is computed independently. An empty group has no percentage. This original score is unchanged by the newer matching layer.
+**`backend/evidence.py`** contains the skill catalogue, alias normalisation, heading parser, evidence rules and edit proposals. The heading parser accepts common résumé headings in caps, with colons, or with the first item on the same line. A named skill in a specific project, experience or coursework activity earns 1 point; a mention alone earns 0.5; missing evidence earns 0. Required evidence is `100 × total points / distinct required skills`, and preferred evidence is computed independently. An empty group has no percentage. This original evidence score is unchanged by the newer matching layer.
 
-**`backend/match.py`** adds role fit, ATS checks, skill rows and job/role fit. Related-skill partial credit is explainable and capped, so a résumé never earns full credit for a skill it only approaches. **`backend/roadmap.py`** turns gaps into ordered steps with resources and mini projects. Practice attempts are server-authoritative: questions and deadlines come from the server, and scoring happens on submit.
+Role fit uses keyword presence across the complete résumé text, so a missed heading (common with two-column PDFs) does not hide a skill the student really has. Matching tolerates joined or lightly misspelled names (`postgresSQL`, `sqllite`) but never turns `NoSQL` into `SQL`. Required skills are weighted 75% and preferred 25%; if the notice specifies only one group, that group receives the full weight. Evidence coverage stays a separate, stricter number. The local ATS-style score averages the format checklist and the percentage of target keywords found in the reviewed résumé. With no target keywords, only format is scored. Commercial ATS products use private rules, so the app also lets the student store the scores from another checker and shows the difference.
+
+**`backend/match.py`** adds role fit, the ATS heuristic, skill rows and job/role fit. The ATS score is split into format/parse checks and keyword match against the selected target, and every failing check carries a fix. Related-skill partial credit is explainable and capped, so a résumé never earns full credit for a skill it only approaches. **`backend/review.py`** builds the plus/minus/edit list and the rewritten résumé from stored facts only; an optional LLM may reword it but cannot add claims. **`backend/roadmap.py`** turns gaps into ordered steps with resources and mini projects. Practice attempts are server-authoritative: questions and deadlines come from the server, unused questions are preferred, one test never repeats a question, and scoring happens on submit.
 
 **`backend/main.py`** stores original text and reviewed sections, freezes the profile and target when an analysis is created, and records student decisions separately. Approved fact additions, suggested ordering and supported bullet edits are applied only when ReportLab generates the tailored PDF. Replacing a confirmation clears approval for its earlier wording.
 
-Static content lives in `backend/catalog.py` (skills, aliases and related-skill credit) and `backend/data/` (`roles.json`, `questions.json`, `jobs.json`, `resources.json`). The question bank and demo jobs are original and curated; the app links to external practice and company pages instead of copying them. Job data is illustrative — always verify an opening on the company's official page.
+Static content lives in `backend/catalog.py` (skills, aliases and related-skill credit) and `backend/data/` (`roles.json` with 10 role packs, `questions.json` with 225 original questions, `jobs.json` with 53 curated openings, `resources.json`). **`backend/llm.py`** centralises the optional OpenAI-compatible call, and **`backend/job_sources.py`** normalises Adzuna/JSearch/Jooble responses when keys are present. The app links to external practice and company pages instead of copying them. Job data is illustrative — always verify an opening on the company's official page.
 
 ## Interface and motion
 
@@ -115,24 +121,26 @@ The client uses an editorial green-and-cream design system built with plain CSS,
 ```powershell
 .\.venv\Scripts\python.exe -m backend.acceptance
 .\.venv\Scripts\python.exe -m backend.acceptance_v2
+.\.venv\Scripts\python.exe -m backend.acceptance_v3
 npm.cmd run build
 ```
 
 `backend.acceptance` covers the Phase 1 journey: two students, all three evidence values, alias deduplication, missing requirements, persistence, stale revisions, private access, PDF and DOCX ingestion, unreadable and unsupported uploads, export approval and master preservation.
 
-`backend.acceptance_v2` covers the new slice: role catalogue and insights, ATS checks, roadmap generation and progress, timed tests and scoring, job matching and saved jobs, the tracker, interview sessions, the dashboard, AI fallback and logout.
+`backend.acceptance_v2` covers the preparation slice: role catalogue and insights, ATS checks, roadmap generation and progress, timed tests and scoring, job matching and saved jobs, the tracker, interview sessions, the dashboard, AI fallback and logout.
 
-Both suites use a temporary SQLite database by default. Set `PLACEMENT_TEST_DATABASE_URL` to a dedicated test PostgreSQL database to run them there. `npm.cmd run build` runs strict TypeScript checking and a production Vite build.
+`backend.acceptance_v3` covers the Prepare upgrade: ranked keyword-based role fit, the split format/keyword ATS with fix hints, heading parsing and full-text keyword fallback, adding a missing detail and editing an existing bullet, storing an external checker comparison, the review and rewritten résumé PDF, revision invalidation, unique unseen-first questions, the coding section and the live-jobs switch staying off without keys.
 
-A headless Playwright smoke test walks the compiled client at desktop and mobile widths. It covers demo sign-in, the dashboard charts, the profile ATS preview, target analysis, roadmap generation, timed practice with keyboard and swipe navigation, matched-job tracking, kanban drag-and-drop, the interview illustration, the mobile sidebar with Escape and edge swipe, and reduced-motion rendering. It is not committed because it needs Playwright; run it against the demo server when verifying a UI change.
+All three suites use a temporary SQLite database by default and clear LLM/jobs keys so results are deterministic. Set `PLACEMENT_TEST_DATABASE_URL` to a dedicated test PostgreSQL database to run them there. `npm.cmd run build` runs strict TypeScript checking and a production Vite build.
 
 ## Limits and honest boundaries
 
 - Extraction is English-language and tuned to the included notices. Review uncommon skills, mixed required/preferred sentences, multi-column résumés and project grouping. Scans require pasted text.
-- Scores measure résumé evidence and practice performance, not hiring outcomes. Student confirmations are self-reported.
-- Jobs are a seeded demo dataset, not a live feed. PlacementPilot opens official company pages and never submits applications for you.
-- The question bank is original. External coding practice is linked, not copied, and no user code is executed.
-- The app is intended for a local demonstration. Public deployment needs environment-specific secret management, HTTPS, secure cookies, authentication abuse controls and operational review.
+- Scores measure résumé evidence and practice performance, not hiring outcomes. Student confirmations are self-reported. The ATS panel is an explainable heuristic, not a real applicant-tracking system and not a prediction of shortlisting.
+- The review and rewritten résumé are suggestions. Bracketed prompts must be replaced with facts the student can defend; the Review tab provides an upload-or-type box that appends or replaces the actual bullet before regenerating. The app never invents employers, dates, metrics or technologies.
+- Jobs are curated examples by default. A licensed live provider can be enabled with keys, but availability and freshness depend on that provider. PlacementPilot never scrapes LinkedIn or Naukri, opens official company pages and never submits applications for you.
+- The question bank is original. External coding practice is linked, not copied, and no user code is executed. A test draws without replacement; once a section's unseen pool is exhausted, older questions are reused.
+- The app is intended for a local personal workspace. Public deployment needs environment-specific secret management, HTTPS, secure cookies, authentication abuse controls and operational review.
 - The incruit.online integration is currently a deep link, prep checklist and session log. A deeper integration needs an API or agreed embed from the platform owner.
 
 ## Portfolio description

@@ -8,10 +8,12 @@ export default function InterviewPage({
   roles,
   onRoleChange,
   onChanged,
+  go,
 }: {
   role: Role | undefined
   roles: Role[]
   onRoleChange: (id: string) => void
+  go: (page: string) => void
   onChanged: () => void
 }) {
   const [data, setData] = useState<Interview | null>(null)
@@ -214,7 +216,7 @@ export default function InterviewPage({
                   {session.rating && <Tag tone="mid">{session.rating}/5</Tag>}
                   {session.status === 'planned' && (
                     <>
-                      <button className="quiet" disabled={busy} onClick={() => void updateSession(session, 'completed', 4)}>Mark completed</button>
+                      <button className="quiet" disabled={busy} onClick={() => void updateSession(session, 'completed')}>Mark completed</button>
                       <button className="quiet" disabled={busy} onClick={() => void updateSession(session, 'cancelled')}>Cancel</button>
                     </>
                   )}
@@ -224,6 +226,7 @@ export default function InterviewPage({
           </div>
         )}
       </Panel>
+      <div className="button-row"><button onClick={() => go('Jobs')}>Continue to matched jobs →</button></div>
     </div>
   )
 }

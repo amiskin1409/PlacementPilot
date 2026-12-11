@@ -167,17 +167,21 @@ export default function ProfilePage({
             </div>
           ) : <p className="muted">Extract or paste your résumé to see the checklist.</p>}
           {workspace.profile.raw && (
-            <button className="quiet" onClick={() => go('Targets')}>Now choose a target →</button>
+            <button className="quiet" onClick={() => go('Prepare')}>Now choose a target →</button>
           )}
         </Panel>
 
         {preview && (
-          <Panel title={`ATS preview · ${preview.ats.score}/100`} eyebrow={role?.name ?? 'CURRENT PROFILE'}>
+          <Panel title={`ATS-style preview · ${preview.ats.score}/100`} eyebrow={role?.name ?? 'CURRENT PROFILE'}>
             <div className="preview-head">
-              <Ring score={preview.ats.score} size={92} caption="ATS" />
+              <Ring score={preview.ats.score} size={92} caption="checklist" />
               <div>
-                <p><strong>{preview.role_fit}%</strong> role fit for {role?.name ?? 'selected role'}</p>
-                <p className="muted">{preview.next_actions[0]}</p>
+                <p><strong>{preview.role_fit}%</strong> keyword fit for {role?.name ?? 'selected role'}</p>
+                <p className="muted">
+                  Required {preview.required_score ?? '—'}% · Preferred {preview.preferred_score ?? '—'}% ·
+                  evidence {preview.evidence_score}%
+                </p>
+                <p className="fine-print">{preview.next_actions[0]}</p>
               </div>
             </div>
             <div className="check-list">

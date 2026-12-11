@@ -1,12 +1,24 @@
+import QuestionLibrary from './QuestionLibrary'
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react'
 import type { Attempt, AttemptResult, AttemptSummary, Role, Question } from '../api'
 import { api, clock } from '../api'
 import { Bar, Confetti, Empty, ErrorNote, Loading, Panel, Ring, Tag } from '../components'
 
-type Meta = { sections: string[]; counts: Record<string, number>; attempts: AttemptSummary[] }
+type Meta = {
+  sections: string[]
+  counts: Record<string, number>
+  unseen?: Record<string, number>
+  attempts: AttemptSummary[]
+}
 
 const STORE = 'pp_attempt'
 const STORE_ANSWERS = 'pp_answers'
+
+const JUDGES = [
+  { name: 'LeetCode', note: 'Topic-wise problems and contests', url: 'https://leetcode.com/problemset/' },
+  { name: 'HackerRank', note: 'Company-style coding challenges', url: 'https://www.hackerrank.com/domains/algorithms' },
+  { name: 'GeeksforGeeks', note: 'Practice tracks with explanations', url: 'https://www.geeksforgeeks.org/explore' },
+]
 
 function questionBody(question: Question) {
   if (question.question.includes('\n')) {
@@ -21,12 +33,13 @@ function questionBody(question: Question) {
   return <p>{question.question}</p>
 }
 
-export default function PracticePage({ roleId, onFinished }: { roleId: string; onFinished: () => void }) {
+export default function PracticePage({ roleId, onFinished, go }: { roleId: string; onFinished: () => void; go: (page: string) => void }) {
+  const [view, setView] = useState<'Timed tests' | 'Coding practice' | 'Interview FAQs'>('Timed tests')
   const [meta, setMeta] = useState<Meta | null>(null)
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const [sections, setSections] = useState<string[]>(['aptitude', 'core', 'technical', 'debugging'])
+  const [sections, setSections] = useState<string[]>(['aptitude', 'core', 'technical', 'debugging', 'coding'])
   const [perSection, setPerSection] = useState(5)
   const [duration, setDuration] = useState(20)
   const [active, setActive] = useState<Attempt | null>(null)
@@ -171,6 +184,12 @@ export default function PracticePage({ roleId, onFinished }: { roleId: string; o
         setResult(value as unknown as AttemptResult)
         setActive(null)
       } else {
+        setResult(null)
+        submittedRef.current = false
+        if (localStorage.getItem(STORE) !== value.id) {
+          setAnswers({})
+          localStorage.removeItem(STORE_ANSWERS)
+        }
         setActive(value)
         setRemaining(Math.max(0, value.deadline - Math.floor(Date.now() / 1000)))
         setIndex(0)
@@ -205,6 +224,7 @@ export default function PracticePage({ roleId, onFinished }: { roleId: string; o
             <p className="lede">{result.correct} correct · {result.wrong} wrong · {result.unanswered} unanswered</p>
           </div>
           <div className="button-row">
+            <button onClick={() => go('Interview')}>Continue to interview prep →</button>
             <button className="quiet" onClick={() => { setResult(null); setReviewMode(false) }}>New test</button>
             <button className="quiet" onClick={() => setReviewMode(!reviewMode)}>{reviewMode ? 'Hide review' : 'Review answers'}</button>
           </div>
@@ -233,7 +253,7 @@ export default function PracticePage({ roleId, onFinished }: { roleId: string; o
               </div>
             ))}
           </div>
-          <p className="muted">Weak topics are automatically reflected in your next roadmap generation.</p>
+          <p className="muted">Use the topic scores to choose what to practise next.</p>
         </Panel>
 
         {reviewMode && (
@@ -270,7 +290,7 @@ export default function PracticePage({ roleId, onFinished }: { roleId: string; o
             {meta.attempts.map((attempt) => (
               <button className="list-row" key={attempt.id} disabled={busy} onClick={() => void openHistory(attempt)}>
                 <span><strong>{attempt.role}</strong><small>{new Date(attempt.started * 1000).toLocaleString()}</small></span>
-                <span className={`pill ${attempt.percent >= 60 ? 'good' : 'mid'}`}>{Math.round(attempt.percent)}%</span>
+                <span className={`pill ${attempt.percent >= 60 ? 'good' : 'mid'}`}>{attempt.status === 'active' ? 'Resume' : Math.round(attempt.percent) + '%'}</span>
               </button>
             ))}
           </div>
@@ -355,11 +375,17 @@ export default function PracticePage({ roleId, onFinished }: { roleId: string; o
       <header className="page-head">
         <div>
           <p className="eyebrow">PRACTICE</p>
-          <h1>Timed mock test</h1>
-          <p className="lede">Aptitude, core CS, role-specific technical questions and debugging. Answers are revealed only after submit.</p>
+          <h1>Practice library</h1>
+          <p className="lede">Choose a timed test, work through a coding problem or rehearse an interview answer.</p>
         </div>
       </header>
 
+      <div className="library-switch" role="group" aria-label="Practice type">
+        {(['Timed tests', 'Coding practice', 'Interview FAQs'] as const).map(name => (
+          <button key={name} aria-pressed={view === name} onClick={() => setView(name)}>{name}</button>
+        ))}
+      </div>
+      {view !== 'Timed tests' ? <QuestionLibrary kind={view} /> : <>
       <ErrorNote error={error} />
       {(note || busy) && <p className="status">{busy ? 'Working…' : note}</p>}
 
@@ -367,7 +393,7 @@ export default function PracticePage({ roleId, onFinished }: { roleId: string; o
         <Panel title="Configure your test" eyebrow="NEW ATTEMPT">
           <div className="form-grid">
             <label><span>Questions per section</span>
-              <input type="number" min={1} max={15} value={perSection} onChange={(event) => setPerSection(Number(event.target.value))} />
+              <input type="number" min={1} max={20} value={perSection} onChange={(event) => setPerSection(Number(event.target.value))} />
             </label>
             <label><span>Duration (minutes)</span>
               <input type="number" min={5} max={120} value={duration} onChange={(event) => setDuration(Number(event.target.value))} />
@@ -376,6 +402,7 @@ export default function PracticePage({ roleId, onFinished }: { roleId: string; o
           <div className="section-picker">
             {meta.sections.map((section) => {
               const available = meta.counts[section] ?? 0
+              const unseen = meta.unseen?.[section] ?? available
               const checked = sections.includes(section)
               return (
                 <label key={section} className={`check-pill ${checked ? 'on' : ''} ${available === 0 ? 'off' : ''}`}>
@@ -385,13 +412,13 @@ export default function PracticePage({ roleId, onFinished }: { roleId: string; o
                     disabled={available === 0}
                     onChange={(event) => setSections(event.target.checked ? [...sections, section] : sections.filter((item) => item !== section))}
                   />
-                  <span>{section}</span><small>{available} available</small>
+                  <span>{section}</span><small>{unseen} new · {available} total</small>
                 </label>
               )
             })}
           </div>
-          <button disabled={busy || sections.length === 0} onClick={() => void start()}>Start timed test</button>
-          <p className="fine-print">Selected: {sections.length} section(s) × {perSection} questions ≈ {sections.length * perSection} questions.</p>
+          <button disabled={busy || !sections.length || !Number.isInteger(perSection) || perSection < 1 || perSection > 20 || !Number.isInteger(duration) || duration < 5 || duration > 120} onClick={() => void start()}>Start timed test</button>
+          <p className="fine-print">Selected: {sections.length} section(s) × {perSection} questions ≈ {sections.reduce((total, section) => total + Math.min(perSection, meta.counts[section] ?? 0), 0)} questions.</p>
         </Panel>
 
         <Panel title="Your history" eyebrow="LAST ATTEMPTS">
@@ -402,7 +429,7 @@ export default function PracticePage({ roleId, onFinished }: { roleId: string; o
               {meta.attempts.map((attempt) => (
                 <button className="list-row" key={attempt.id} disabled={busy} onClick={() => void openHistory(attempt)}>
                   <span><strong>{attempt.role}</strong><small>{new Date(attempt.started * 1000).toLocaleString()} · {attempt.sections.join(', ')}</small></span>
-                  <span className={`pill ${attempt.percent >= 60 ? 'good' : 'mid'}`}>{Math.round(attempt.percent)}%</span>
+                  <span className={`pill ${attempt.percent >= 60 ? 'good' : 'mid'}`}>{attempt.status === 'active' ? 'Resume' : Math.round(attempt.percent) + '%'}</span>
                 </button>
               ))}
             </div>
@@ -410,18 +437,39 @@ export default function PracticePage({ roleId, onFinished }: { roleId: string; o
         </Panel>
       </div>
 
+      {sections.includes('coding') && (
+        <Panel title="Run your code on an external judge" eyebrow="CODING ROUND">
+          <p className="muted">
+            The coding section here checks reasoning with multiple-choice questions.
+            Use an external judge when you want to write and run full programs.
+          </p>
+          <div className="button-row">
+            {JUDGES.map(judge => (
+              <a className="button quiet" key={judge.name} href={judge.url} target="_blank" rel="noreferrer">
+                {judge.name} · {judge.note}
+              </a>
+            ))}
+          </div>
+        </Panel>
+      )}
+
       <Panel title="What is covered" eyebrow="QUESTION BANK">
         <div className="grid-4">
-          {meta.sections.map((section) => (
-            <article className="mini" key={section}>
-              <small>{section}</small>
-              <strong>{meta.counts[section] ?? 0}</strong>
-              <span>questions for this role</span>
-            </article>
-          ))}
+          {meta.sections.map((section) => {
+            const available = meta.counts[section] ?? 0
+            const unseen = meta.unseen?.[section] ?? available
+            return (
+              <article className="mini" key={section}>
+                <small>{section}</small>
+                <strong>{unseen}</strong>
+                <span>unseen of {available} for this role</span>
+              </article>
+            )
+          })}
         </div>
-        <p className="fine-print">The bank is original and curated. Coding links are added in the roadmap resources; no third-party problem statements are copied.</p>
+        <p className="fine-print">Unseen questions are served first, and a single test never repeats a question.</p>
       </Panel>
+      </>}
     </div>
   )
 }

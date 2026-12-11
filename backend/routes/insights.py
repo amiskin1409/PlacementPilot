@@ -15,8 +15,7 @@ router = APIRouter(prefix="/api", tags=["insights"])
 def analysis_insights(analysis_id: str, role: str | None = None, u=Depends(student)):
     with engine.connect() as db:
         snapshot, _ = owned_analysis(db, analysis_id, u["id"])
-    pack = role_pack(role) if role else None
-    return match.insights(snapshot, pack)
+    return match.insights(snapshot)
 
 
 @router.get("/profile/insights")
@@ -30,6 +29,15 @@ def profile_insights(role: str = "software-engineer", u=Depends(student)):
     snapshot = match.profile_snapshot(profile)
     snapshot["target"] = {"required": pack["required"], "preferred": pack["preferred"]}
     return match.insights(snapshot, pack)
+
+
+@router.get("/profile/role-fit")
+def role_fit(u=Depends(student)):
+    """Rank every role pack for the saved profile."""
+    profile = json.loads(u["profile"])
+    if not profile:
+        raise HTTPException(422, "Save the master résumé first.")
+    return match.role_fit_breakdown(profile)
 
 
 @router.get("/profile/recommend-role")

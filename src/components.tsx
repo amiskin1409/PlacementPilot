@@ -34,13 +34,12 @@ export function Ring({ score, size = 108, caption }: { score: number; size?: num
   const circumference = 2 * Math.PI * radius
   const offset = circumference - (Math.min(100, Math.max(0, score)) / 100) * circumference
   const style = {
-    width: size,
-    height: size,
+    '--ring-size': size + 'px',
     '--circumference': circumference,
     '--offset': offset,
   } as CSSProperties
   return (
-    <div className={`ring ${scoreTone(score)}`} style={style} role="img" aria-label={`${Math.round(score)} out of 100${caption ? ` ${caption}` : ''}`}>
+    <div className={`ring ${scoreTone(score)}`} style={style} role="img" aria-label={`${score} out of 100${caption ? ` ${caption}` : ''}`}>
       <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         <circle className="ring-track" cx={size / 2} cy={size / 2} r={radius} />
         <circle
@@ -52,7 +51,7 @@ export function Ring({ score, size = 108, caption }: { score: number; size?: num
         />
       </svg>
       <div className="ring-label">
-        <strong><CountUp value={score} /></strong>
+        <strong>{score}%</strong>
         {caption && <small>{caption}</small>}
       </div>
     </div>
@@ -125,7 +124,7 @@ export function Radar({ parts, score, size = 264 }: { parts: { label: string; sc
   const data = parts.map((part, index) => point(index, radius * Math.max(0.04, Math.min(1, part.score / 100))))
 
   return (
-    <svg className="radar" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Readiness ${Math.round(score)} out of 100. ${parts.map((part) => `${part.label} ${Math.round(part.score)}`).join(', ')}.`}>
+    <svg className="radar" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Readiness ${score} out of 100. ${parts.map((part) => `${part.label} ${Math.round(part.score)}`).join(', ')}.`}>
       {[0.25, 0.5, 0.75, 1].map((scale) => (
         <polygon key={scale} points={polygon(radius * scale)} fill="none" stroke="var(--line)" strokeWidth={scale === 1 ? 1.4 : 1} />
       ))}
@@ -224,6 +223,7 @@ export function FieldEditor({ fields, onChange }: { fields: Fields; onChange: (f
         <label key={key}>
           <span>{key}</span>
           <textarea
+            aria-label={key}
             rows={key === 'summary' ? 3 : 4}
             value={lines.join('\n')}
             onChange={(event) => onChange({ ...fields, [key]: event.target.value.split('\n') })}
@@ -238,4 +238,13 @@ export function FieldEditor({ fields, onChange }: { fields: Fields; onChange: (f
 export function StrengthTag({ strength }: { strength: string }) {
   const tone = strength === 'strong' || strength === 'demonstrated' ? 'good' : strength === 'claimed' ? 'mid' : strength === 'related' ? 'info' : 'low'
   return <Tag tone={tone}>{strength}</Tag>
+}
+
+export function JourneySteps({ step }: { step: number }) {
+  return <ol className="wizard-steps" aria-label="Résumé to export">
+    {['Source', 'Résumé', 'Target', 'Requirements', 'Match', 'Export'].map((label, index) =>
+      <li key={label} aria-current={step === index + 1 ? 'step' : undefined} className={step === index + 1 ? 'current' : step > index + 1 ? 'done' : ''}>
+        <span>{step > index + 1 ? '✓' : index + 1}</span>{label}
+      </li>)}
+  </ol>
 }

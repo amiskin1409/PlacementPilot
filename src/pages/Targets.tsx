@@ -118,8 +118,8 @@ export default function TargetsPage({
               setKind(value)
               setTarget(null)
               if (value === 'Placement notice') {
-                setTitle('Java Backend Internship · Demo')
-                setNotice(workspace.sample)
+                setTitle('')
+                setNotice('')
               } else if (pack) {
                 const built = template(pack)
                 setTitle(built.title)
@@ -130,12 +130,7 @@ export default function TargetsPage({
               <option>Placement notice</option>
             </select>
           </label>
-          <button className="quiet" disabled={busy} onClick={() => {
-            setKind('Placement notice')
-            setTitle('Java Backend Internship · Demo')
-            setNotice(workspace.sample)
-            setTarget(null)
-          }}>Use demo internship</button>
+
         </Panel>
 
         <Panel title="What this role expects" eyebrow={pack?.name ?? 'ROLE'}>

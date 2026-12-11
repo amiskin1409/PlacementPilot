@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { Analysis, AIPolish, InsightRow, Insights, Role } from '../api'
+import type { Analysis, AIPolish, InsightRow, Insights, Review, ReviewChange, Role } from '../api'
 import { api } from '../api'
-import { Bar, Empty, ErrorNote, Loading, Panel, Ring, StrengthTag, Tag } from '../components'
+import { Bar, Empty, ErrorNote, Loading, JourneySteps, Panel, Ring, StrengthTag, Tag } from '../components'
 
 function SkillDecision({
   row,
@@ -30,12 +30,23 @@ function SkillDecision({
           <small>{row.category} · {row.source || 'No source'}</small>
         </div>
         <div className="tag-row">
+          <Tag tone={row.present ? 'good' : 'low'}>{row.present ? 'found' : 'not found'}</Tag>
+          {row.listed && <Tag tone="info">skills list</Tag>}
           <StrengthTag strength={row.strength} />
-          <Tag>{row.credit.toFixed(2)} / 1</Tag>
+          <Tag>{row.credit.toFixed(2)} / 1 evidence</Tag>
         </div>
       </div>
       {row.excerpt && <blockquote>{row.excerpt}<cite>{row.source}</cite></blockquote>}
       <p className="muted">{row.why}</p>
+      {!row.present && (
+        <p className="fine-print">
+          This skill was not found anywhere in the résumé text. Add it in your own
+          words only if you have really used it.
+        </p>
+      )}
+      {row.present && row.credit < 0.75 && (
+        <p className="fine-print">The keyword is present, but it is not backed by a concrete project or experience bullet yet.</p>
+      )}
       {row.related > 0 && row.related_via && row.exact < 1 && (
         <p className="fine-print">Partial credit from related evidence: {row.related_via} ({row.related.toFixed(2)}).</p>
       )}
@@ -84,20 +95,45 @@ export default function AnalysisPage({
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [insight, setInsight] = useState<Insights | null>(null)
   const [tab, setTab] = useState('Overview')
+  const [exported, setExported] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
   const [polish, setPolish] = useState<AIPolish | null>(null)
+  const [review, setReview] = useState<Review | null>(null)
+  const [reviewBusy, setReviewBusy] = useState(false)
+  const [refName, setRefName] = useState('')
+  const [refFit, setRefFit] = useState('')
+  const [refAts, setRefAts] = useState('')
+  const [refNotes, setRefNotes] = useState('')
+  const [detailSection, setDetailSection] = useState('projects')
+  const [detailText, setDetailText] = useState('')
+  const [detailOld, setDetailOld] = useState('')
 
   async function loadInsight() {
     const next = await api<Insights>(`analyses/${id}/insights?role=${role?.id ?? 'software-engineer'}`)
     setInsight(next)
   }
 
+  async function loadReview(force = false) {
+    if (reviewBusy) return
+    setReviewBusy(true)
+    setError('')
+    try {
+      const value = await api<Review>(`analyses/${id}/review`, force ? 'POST' : 'GET')
+      setReview(value)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not build the review.')
+    } finally {
+      setReviewBusy(false)
+    }
+  }
+
   useEffect(() => {
     let live = true
     setAnalysis(null)
     setInsight(null)
+    setReview(null)
     setError('')
     Promise.all([
       api<Analysis>('analyses/' + id),
@@ -107,12 +143,20 @@ export default function AnalysisPage({
         if (!live) return
         setAnalysis(nextAnalysis)
         setInsight(nextInsight)
+        setRefName(nextAnalysis.reference?.name ?? '')
+        setRefFit(nextAnalysis.reference?.fit == null ? '' : String(nextAnalysis.reference.fit))
+        setRefAts(nextAnalysis.reference?.ats == null ? '' : String(nextAnalysis.reference.ats))
+        setRefNotes(nextAnalysis.reference?.notes ?? '')
       })
       .catch((err: Error) => live && setError(err.message))
     return () => {
       live = false
     }
   }, [id, role?.id])
+
+  useEffect(() => {
+    if ((tab === 'Review' || tab === 'Improved résumé') && !review) void loadReview()
+  }, [tab, id, review])
 
   async function run(task: () => Promise<void>) {
     if (busy) return
@@ -132,10 +176,64 @@ export default function AnalysisPage({
     return run(async () => {
       const next = await api<Analysis>(`analyses/${id}`, 'PATCH', { action: 'decision', key, kind, detail, revision })
       setAnalysis(next)
+      setReview(null)
       await loadInsight()
       await reloadWorkspace()
       setNote(kind === 'confirmed' ? `Evidence confirmed for ${key}.` : kind === 'learning' ? `${key} marked as a learning need.` : `Decision cleared for ${key}.`)
     })
+  }
+
+  async function addDetail(section = detailSection, text = detailText) {
+    if (!analysis || !text.trim()) return
+    return run(async () => {
+      const next = await api<Analysis>(`analyses/${id}`, 'PATCH', {
+        action: 'detail',
+        section,
+        detail: text.trim(),
+        old: detailOld,
+        revision: analysis.revision,
+      })
+      setAnalysis(next)
+      setDetailText('')
+      setDetailOld('')
+      setReview(null)
+      await loadInsight()
+      await reloadWorkspace()
+      setNote(`${detailOld ? 'Updated the existing bullet' : 'Added'} ${text.trim().split('\n').filter(Boolean).length} line(s) in ${section}. Scores and review refreshed.`)
+    })
+  }
+
+  async function importDetail(file: File) {
+    const form = new FormData()
+    form.append('file', file)
+    const result = await api<{ raw: string }>('documents/text', 'POST', form)
+    setDetailText(previous => [previous.trim(), result.raw.trim()].filter(Boolean).join('\n'))
+    setNote(`Loaded ${file.name}. Edit the text, then add it to the résumé.`)
+  }
+
+  async function saveReference() {
+    if (!analysis) return
+    return run(async () => {
+      const next = await api<Analysis>(`analyses/${id}`, 'PATCH', {
+        action: 'reference',
+        revision: analysis.revision,
+        name: refName,
+        fit: refFit === '' ? null : Number(refFit),
+        ats: refAts === '' ? null : Number(refAts),
+        notes: refNotes,
+      })
+      setAnalysis(next)
+      await loadInsight()
+      setNote('Checker comparison saved.')
+    })
+  }
+
+  function useSuggestion(change: ReviewChange) {
+    setDetailSection(change.section || 'projects')
+    setDetailText(change.draft || '')
+    setDetailOld(change.draft ? change.current : '')
+    setTab('Review')
+    window.scrollTo(0, 0)
   }
 
   async function approve(key: string, enabled: boolean, revision: number) {
@@ -148,9 +246,9 @@ export default function AnalysisPage({
 
   async function askAi() {
     const lines = analysis?.sections?.projects?.filter(Boolean) ?? []
-    const fallback = ['Built a Java library tracker with SQL reporting for overdue books.']
+    if (!lines.length) return
     return run(async () => {
-      const result = await api<AIPolish>('ai/polish', 'POST', { lines: lines.length ? lines : fallback, role: role?.id ?? 'software-engineer' })
+      const result = await api<AIPolish>('ai/polish', 'POST', { lines, role: role?.id ?? 'software-engineer' })
       setPolish(result)
       setNote(result.provider === 'llm' ? 'AI provider responded.' : 'Offline rules used. Configure a key for AI wording.')
     })
@@ -159,37 +257,71 @@ export default function AnalysisPage({
   if (error && !analysis) return <ErrorNote error={error} />
   if (!analysis || !insight) return <Loading label="Opening analysis…" />
 
-  const tabs = ['Overview', 'Evidence', 'ATS', 'Tailored résumé']
+  const exporting = tab === 'Tailored résumé'
+  const tabs = ['Overview', 'Evidence', 'ATS', 'Review', 'Improved résumé']
+  const coverage = (score: number | null) => score === null ? 'Not specified' : score + '%'
+
+  function showTab(value: string) {
+    setTab(value)
+    setNote('')
+    window.scrollTo(0, 0)
+  }
+
+  async function download() {
+    await run(async () => {
+      const response = await fetch(`/api/analyses/${id}/pdf`)
+      if (!response.ok || !response.headers.get('content-type')?.includes('application/pdf')) throw new Error('PDF export failed. Please try again.')
+      const pdf = URL.createObjectURL(await response.blob())
+      const link = document.createElement('a')
+      link.href = pdf
+      link.download = 'tailored-resume.pdf'
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(pdf), 30000)
+      setExported(analysis!.revision)
+      setNote('Your PDF is ready. The browser download has started.')
+    })
+  }
 
   return (
     <div className="stack">
       <header className="page-head">
         <div>
-          <p className="eyebrow">{analysis.kind} · {role?.name ?? 'selected role'}</p>
+          <p className="eyebrow">STEP {exporting ? 6 : 5} OF 6 · {analysis.kind}</p>
           <h1>{analysis.title}</h1>
-          <p className="lede">Scores are explainable: every point comes from evidence you can review and correct.</p>
+          <p className="lede">{exporting ? 'Check the final text and download your tailored résumé.' : 'Review how your saved résumé matches the requirements you confirmed.'}</p>
         </div>
         <div className="button-row">
-          <button className="quiet" onClick={() => go('Roadmap')}>Generate roadmap</button>
-          <a className="button" href={`/api/analyses/${id}/pdf`}>Download PDF</a>
+          {exporting ? <button className="quiet" onClick={() => showTab('Overview')}>Back to match</button> :
+            <button onClick={() => showTab('Tailored résumé')}>Continue to export →</button>}
         </div>
       </header>
 
+      <JourneySteps step={exporting ? 6 : 5} />
       <ErrorNote error={error} />
       {(note || busy) && <p className="status">{busy ? 'Working…' : note}</p>}
 
+      {!exporting && <>
       <div className="metric-strip">
         <div className="score-block">
-          <Ring score={insight.role_fit} size={132} caption="role fit" />
+          <Ring score={insight.role_fit} size={96} caption="role fit" />
           <div>
-            <h2>{insight.role_fit >= 75 ? 'Strong match' : insight.role_fit >= 50 ? 'Promising, with gaps' : 'Needs focused work'}</h2>
-            <p className="muted">Required coverage {insight.required_score ?? '—'}% · Preferred {insight.preferred_score ?? '—'}% · ATS {insight.ats.score}%</p>
+            <h2>{insight.role_fit >= 80 ? 'Strong keyword match' : insight.role_fit >= 60 ? 'Promising, with gaps' : 'Needs focused work'}</h2>
+            <p className="muted">
+              Required keywords {coverage(insight.required_score)} · Preferred {coverage(insight.preferred_score)} ·
+              ATS-style checklist {insight.ats.score}%
+            </p>
+            <p className="fine-print">
+              Fit is the share of the target’s skills found in your full résumé text
+              (required skills count 3× more than preferred). Evidence coverage is
+              stricter: it only counts skills with a concrete project or experience
+              bullet. A commercial ATS uses private rules, so its number can differ.
+            </p>
           </div>
         </div>
         <div className="mini-grid">
-          <div className="mini"><small>Required</small><strong>{insight.required_score ?? '—'}%</strong><Bar value={insight.required_score ?? 0} /></div>
-          <div className="mini"><small>Preferred</small><strong>{insight.preferred_score ?? '—'}%</strong><Bar value={insight.preferred_score ?? 0} /></div>
-          <div className="mini"><small>Evidence quality</small><strong>{insight.evidence_score}%</strong><Bar value={insight.evidence_score} /></div>
+          <div className="mini"><small>Required keywords</small><strong>{coverage(insight.required_score)}</strong><Bar value={insight.required_score ?? 0} /></div>
+          <div className="mini"><small>Preferred keywords</small><strong>{coverage(insight.preferred_score)}</strong><Bar value={insight.preferred_score ?? 0} /></div>
+          <div className="mini"><small>Evidence coverage</small><strong>{insight.evidence_score}%</strong><Bar value={insight.evidence_score} /></div>
           <div className="mini"><small>Projects</small><strong>{insight.project_score}%</strong><Bar value={insight.project_score} /></div>
         </div>
       </div>
@@ -200,10 +332,55 @@ export default function AnalysisPage({
         ))}
       </div>
 
+      </>}
       {tab === 'Overview' && (
         <div className="stack">
+          {analysis.reference && <Panel title="Your checker comparison">
+            <p>Reported results from {analysis.reference.name || 'your external checker'} are shown alongside Placement Pilot’s estimates.</p>
+            {analysis.reference.fit != null && <p><strong>Role fit</strong> · {analysis.reference.fit}% reported · {insight.role_fit}% Placement Pilot</p>}
+            {analysis.reference.ats != null && <p><strong>ATS</strong> · {analysis.reference.ats}% reported · {insight.ats.score}% Placement Pilot</p>}
+            {analysis.reference.notes && <details><summary>Report text or notes</summary><p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{analysis.reference.notes}</p></details>}
+          </Panel>}
           <Panel title="Next best actions" eyebrow="COACHING">
             <ol className="actions">{insight.next_actions.map((action) => <li key={action}>{action}</li>)}</ol>
+          </Panel>
+
+          <Panel title="Résumé review and draft" eyebrow="PLUS, MINUS, NEXT EDIT">
+            <p className="muted">
+              See what is working, what is weak and a rewritten draft built only from facts you recorded.
+              Editing prompts stay in the review. Download the draft after checking its wording.
+            </p>
+            <div className="button-row">
+              <button onClick={() => setTab('Review')}>Open review</button>
+              <button className="quiet" onClick={() => setTab('Improved résumé')}>Preview improved résumé</button>
+              <a className="button quiet" href={`/api/analyses/${id}/resume.pdf`}>Download suggested PDF</a>
+            </div>
+          </Panel>
+
+          <Panel title="Keyword match, line by line" eyebrow="WHY THIS PERCENTAGE">
+            <p className="muted">
+              Every target skill is checked against the full résumé text. A skill
+              listed in your skills section counts here even if it is not repeated
+              in a project. Open Evidence to add a concrete activity.
+            </p>
+            {(['required', 'preferred'] as const).map((group) => {
+              const skills = group === 'required' ? insight.required : insight.preferred
+              const rows = skills.map(skill => insight.rows.find(row => row.skill === skill)).filter(Boolean) as InsightRow[]
+              if (!rows.length) return null
+              return (
+                <div key={group} className="keyword-group">
+                  <h3>{group === 'required' ? 'Required' : 'Preferred'} · {coverage(group === 'required' ? insight.required_score : insight.preferred_score)}</h3>
+                  <div className="tag-row">
+                    {rows.map(row => (
+                      <Tag key={row.skill} tone={row.present ? (row.credit >= 0.75 ? 'good' : 'mid') : 'low'}>
+                        {row.present ? '✓' : '✗'} {row.skill}
+                        {row.present && row.credit < 0.75 ? ' (listed only)' : ''}
+                      </Tag>
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
           </Panel>
 
           <div className="grid-2">
@@ -252,15 +429,225 @@ export default function AnalysisPage({
       )}
 
       {tab === 'ATS' && (
-        <Panel title={`Résumé checks · ${insight.ats.score}/100`} eyebrow="ATS READINESS">
-          <div className="check-list wide">
-            {insight.ats.checks.map((check) => (
-              <div key={check.key} className={check.pass ? 'check-ok' : 'check-todo'}>
-                <span aria-hidden="true">{check.pass ? '✓' : '○'}</span>
-                <span><strong>{check.label}</strong><br />{check.detail}</span>
+        <div className="stack">
+          <Panel title={`ATS-style checklist · ${insight.ats.score}/100`} eyebrow="HEURISTIC, NOT A REAL ATS">
+            <div className="ats-score-row">
+              <Ring score={insight.ats.format_score} size={92} caption="format" />
+              <div>
+                <h3>Format and parse · {insight.ats.format_score}%</h3>
+                <p className="muted">
+                  The combined score averages this weighted format checklist and target
+                  keyword coverage. With no target keywords, only format is scored.
+                  Commercial ATS products use private rules and may count synonyms,
+                  frequency or layout differently.
+                </p>
+                <p className="fine-print">Target keyword coverage · {coverage(insight.ats.keyword_score)}</p>
               </div>
-            ))}
-          </div>
+            </div>
+          </Panel>
+
+          <Panel title="Compare with your checker" eyebrow="RECONCILE THE DIFFERENCE">
+            <p className="muted">
+              Run the same résumé and job through a checker you trust, then paste its
+              numbers here. The difference is normal: we count keywords and a format
+              checklist, not a vendor’s proprietary model.
+            </p>
+            <div className="form-grid">
+              <label><span>Checker name</span><input value={refName} maxLength={150} placeholder="e.g. Resume Worded" onChange={event => setRefName(event.target.value)} /></label>
+              <label><span>Reported fit (%)</span><input type="number" min={0} max={100} step="any" value={refFit} onChange={event => setRefFit(event.target.value)} /></label>
+              <label><span>Reported ATS (%)</span><input type="number" min={0} max={100} step="any" value={refAts} onChange={event => setRefAts(event.target.value)} /></label>
+            </div>
+            <label><span>Report notes</span><textarea rows={3} value={refNotes} maxLength={100000} placeholder="Paste the checker’s summary or the lines it flagged." onChange={event => setRefNotes(event.target.value)} /></label>
+            <div className="button-row">
+              <button className="quiet" disabled={busy} onClick={() => void saveReference()}>Save comparison</button>
+            </div>
+            {(refFit !== '' || refAts !== '') && (
+              <div className="check-list">
+                {refFit !== '' && <p><strong>Fit</strong> · {refFit}% reported · {insight.role_fit}% this app · difference {Math.round(Number(refFit) - insight.role_fit)} points</p>}
+                {refAts !== '' && <p><strong>ATS</strong> · {refAts}% reported · {insight.ats.score}% this app · difference {Math.round(Number(refAts) - insight.ats.score)} points</p>}
+              </div>
+            )}
+          </Panel>
+          {(['format', 'keyword'] as const).map((group) => {
+            const data = insight.ats[group]
+            if (!data) return null
+            return (
+              <Panel key={group} title={group === 'format' ? 'Format and parse checks' : 'Keyword match'} eyebrow={`${data.score}%`}>
+                <div className="check-list wide">
+                  {data.checks.map((check) => (
+                    <div key={check.key} className={check.pass ? 'check-ok' : 'check-todo'}>
+                      <span aria-hidden="true">{check.pass ? '✓' : '○'}</span>
+                      <span>
+                        <strong>{check.label}</strong><br />{check.detail}
+                        {!check.pass && check.fix ? <><br /><em>Fix: {check.fix}</em></> : null}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </Panel>
+            )
+          })}
+        </div>
+      )}
+
+      {tab === 'Review' && (
+        <div className="stack">
+          <Panel title="Add missing details" eyebrow="UPLOAD OR TYPE">
+            <p className="muted">
+              If the review says something is missing or asks for a result, add the
+              real detail here. It is appended to the section you choose, then the
+              scores, review and improved résumé refresh. Nothing is invented.
+            </p>
+            <div className="form-grid">
+              <label>
+                <span>Where should it go?</span>
+                <select value={detailSection} onChange={event => setDetailSection(event.target.value)}>
+                  <option value="projects">Projects</option>
+                  <option value="experience">Experience / internship</option>
+                  <option value="skills">Skills</option>
+                  <option value="achievements">Achievements / certifications</option>
+                  <option value="education">Education</option>
+                  <option value="summary">Summary / profile</option>
+                </select>
+              </label>
+              <label>
+                <span>Upload supporting text</span>
+                <small>PDF, DOCX or TXT. The text is loaded below for you to check.</small>
+                <input
+                  type="file"
+                  accept=".pdf,.docx,.txt"
+                  disabled={busy}
+                  onChange={event => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ''
+                    if (file) void run(() => importDetail(file))
+                  }}
+                />
+              </label>
+            </div>
+            <label>
+              <span>{detailOld ? 'Corrected bullet' : 'Missing detail'}</span>
+              <textarea
+                rows={4}
+                maxLength={4000}
+                value={detailText}
+                onChange={event => setDetailText(event.target.value)}
+                placeholder={'Example: Built a Java library tracker used by 500 students.\nReduced report time by 40%.'}
+              />
+            </label>
+            {detailOld && (
+              <p className="status">
+                This will replace the existing bullet: “{detailOld}”
+                <button className="quiet" onClick={() => { setDetailOld(''); setDetailText('') }}>Cancel edit</button>
+              </p>
+            )}
+            <div className="button-row">
+              <button className="quiet" disabled={busy || !detailText.trim()} onClick={() => void addDetail()}>
+                {detailOld ? 'Replace bullet in' : 'Add to'} {detailSection}
+              </button>
+            </div>
+          </Panel>
+          {reviewBusy && !review && <Loading label="Building your review…" />}
+          {review && (
+            <>
+              <Panel title="What is working, what is not" eyebrow={review.provider === 'llm' ? 'AI-ASSISTED' : 'OFFLINE RULES'}>
+                <div className="review-columns">
+                  <div className="review-col plus">
+                    <h3>Plus points</h3>
+                    {review.plus.length === 0 ? <p className="muted">Add evidence to unlock strengths.</p> : review.plus.map((item) => (
+                      <article key={item.title}>
+                        <strong>{item.title}</strong>
+                        <p>{item.detail}</p>
+                        {item.evidence && <blockquote>{item.evidence}</blockquote>}
+                      </article>
+                    ))}
+                  </div>
+                  <div className="review-col minus">
+                    <h3>Negative points</h3>
+                    {review.minus.length === 0 ? <p className="muted">No major issues found.</p> : review.minus.map((item) => (
+                      <article key={item.title}>
+                        <strong>{item.title}</strong>
+                        <Tag tone={item.severity === 'high' ? 'low' : 'mid'}>{item.severity}</Tag>
+                        <p>{item.detail}</p>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+                <div className="button-row">
+                  <button className="quiet" disabled={reviewBusy} onClick={() => void loadReview(true)}>
+                    {reviewBusy ? 'Regenerating…' : 'Regenerate review'}
+                  </button>
+                </div>
+              </Panel>
+              <Panel title="What can be changed" eyebrow="SPECIFIC EDITS">
+                {review.changes.length === 0 ? <Empty title="No changes suggested">Your résumé already fits this target well.</Empty> : (
+                  <div className="stack-sm">
+                    {review.changes.map((item) => (
+                      <article className="change" key={item.suggested}>
+                        <Tag tone="info">{item.where}</Tag>
+                        <p className="change-before">{item.current}</p>
+                        <p className="change-after">{item.suggested}</p>
+                        <small>{item.reason}</small>
+                        {item.section && (
+                          <div className="button-row">
+                            <button className="quiet" onClick={() => useSuggestion(item)}>
+                              Edit this wording above
+                            </button>
+                          </div>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </Panel>
+              <p className="fine-print">{review.notes.join(' ')}</p>
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === 'Improved résumé' && (
+        <Panel title="Suggested résumé" eyebrow="VERIFY EVERY LINE">
+          {reviewBusy && !review ? <Loading label="Drafting the improved résumé…" /> : review ? (
+            <>
+              <p className="muted">
+                {review.rewritten.title} · This draft only reuses facts already in your
+                résumé. If a line still needs a number or detail, add it in the Review
+                tab and regenerate.
+              </p>
+              <div className="button-row">
+                <a className="button" href={`/api/analyses/${id}/resume.pdf`}>Download suggested PDF</a>
+                <button className="quiet" disabled={reviewBusy} onClick={() => void loadReview(true)}>Regenerate draft</button>
+                <button className="quiet" onClick={() => setTab('Review')}>Add a missing detail</button>
+              </div>
+              <article className="draft">
+                {([
+                  ['summary', 'Summary'], ['skills', 'Skills'], ['projects', 'Projects'],
+                  ['experience', 'Experience'], ['education', 'Education'], ['achievements', 'Achievements'],
+                ] as const).map(([key, label]) => {
+                  const lines = review.rewritten[key]
+                  if (!lines.length) return null
+                  return (
+                    <section key={key}>
+                      <h3>{label}</h3>
+                      {lines.map((line, index) => <p key={index}>{line}</p>)}
+                    </section>
+                  )
+                })}
+                {review.rewritten.to_learn.length > 0 && (
+                  <section className="to-learn">
+                    <h3>Required skills not found (not claimed)</h3>
+                    <p className="fine-print">
+                      These are target skills with no mention in your résumé. They are
+                      deliberately not added to the draft. If you have real evidence,
+                      add it in the Review tab; otherwise treat them as learning goals.
+                    </p>
+                    {review.rewritten.to_learn.map((line, index) => <p key={index}>{line}</p>)}
+                  </section>
+                )}
+              </article>
+            </>
+          ) : <Empty title="No draft yet">Open Review to generate one.</Empty>}
         </Panel>
       )}
 
@@ -294,8 +681,7 @@ export default function AnalysisPage({
               </div>
             )}
             <div className="button-row">
-              <a className="button" href={`/api/analyses/${id}/pdf`}>Download tailored PDF</a>
-              <button className="quiet" disabled={busy} onClick={() => void askAi()}>Polish a bullet with AI</button>
+              <button className="quiet" disabled={busy || !analysis.sections.projects?.some(Boolean)} onClick={() => void askAi()}>Polish a bullet with AI</button>
             </div>
             {polish && (
               <div className="ai-box">
@@ -311,6 +697,17 @@ export default function AnalysisPage({
             )}
           </Panel>
 
+          <Panel title="Final résumé preview">
+            <article className="draft">
+              {Object.entries(analysis.tailored).filter(([, lines]) => lines.some(line => line.trim())).map(([name, lines]) => (
+                <section key={name}>{name !== 'summary' && <h3>{name}</h3>}{lines.map((line, index) => <p key={index}>{line}</p>)}</section>
+              ))}
+            </article>
+            <div className="button-row">
+              <button disabled={busy} onClick={() => void download()}>Download tailored PDF</button>
+              <button className="quiet" disabled={busy} onClick={() => go('Roadmap')}>{exported === analysis.revision ? 'Continue to study plan →' : 'Open study plan'}</button>
+            </div>
+          </Panel>
           <Panel title="Target details" eyebrow="FROM THE NOTICE">
             {(['responsibilities', 'eligibility', 'deadlines'] as const).map((key) => (
               <div key={key}>

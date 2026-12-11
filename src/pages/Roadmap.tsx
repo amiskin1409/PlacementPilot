@@ -38,7 +38,13 @@ export default function RoadmapPage({
     api<Plan[]>(`roadmaps?analysis=${analysisId}`)
       .then((plans) => {
         if (!live) return
-        setPlan(plans[0] ?? null)
+        const current = plans[0]
+        setPlan(current ?? null)
+        if (current) {
+          setHours(current.hours_per_week)
+          setChosenRole(current.role)
+          setTarget(current.target_date ?? '')
+        }
       })
       .catch((err: Error) => {
         if (live) setError(err.message)
@@ -88,7 +94,7 @@ export default function RoadmapPage({
     return (
       <div className="stack">
         <header className="page-head"><div><p className="eyebrow">ROADMAP</p><h1>Turn gaps into a plan</h1></div></header>
-        <Empty title="Choose a target first" action={<button onClick={() => go('Targets')}>Create a target</button>}>
+        <Empty title="Choose a target first" action={<button onClick={() => go('Prepare')}>Create a target</button>}>
           A roadmap is generated from the missing skills in one specific analysis.
         </Empty>
       </div>
@@ -204,6 +210,7 @@ export default function RoadmapPage({
           ))}
         </div>
       )}
+      {plan && <div className="button-row"><button onClick={() => go('Practice')}>Continue to timed practice →</button></div>}
     </div>
   )
 }

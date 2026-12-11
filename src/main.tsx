@@ -8,22 +8,20 @@ import DashboardPage from './pages/Dashboard'
 import InterviewPage from './pages/Interview'
 import JobsPage from './pages/Jobs'
 import PracticePage from './pages/Practice'
-import ProfilePage from './pages/Profile'
+import PreparePage from './pages/Prepare'
 import RoadmapPage from './pages/Roadmap'
-import TargetsPage from './pages/Targets'
 import TrackerPage from './pages/Tracker'
 
-type Page = 'Dashboard' | 'Profile' | 'Targets' | 'Analysis' | 'Roadmap' | 'Practice' | 'Interview' | 'Jobs' | 'Tracker'
+type Page = 'Dashboard' | 'Prepare' | 'Analysis' | 'Roadmap' | 'Practice' | 'Interview' | 'Jobs' | 'Tracker'
 
-const PAGES: Page[] = ['Dashboard', 'Profile', 'Targets', 'Analysis', 'Roadmap', 'Practice', 'Interview', 'Jobs', 'Tracker']
+const PAGES: Page[] = ['Dashboard', 'Prepare', 'Analysis', 'Roadmap', 'Practice', 'Interview', 'Jobs', 'Tracker']
 
 const NAV: { group: string; items: { page: Page; label: string; icon: string }[] }[] = [
   { group: 'Overview', items: [{ page: 'Dashboard', label: 'Dashboard', icon: '◈' }] },
   {
     group: 'Prepare',
     items: [
-      { page: 'Profile', label: 'Master résumé', icon: '▤' },
-      { page: 'Targets', label: 'Targets', icon: '◎' },
+      { page: 'Prepare', label: 'Prepare', icon: '▤' },
       { page: 'Analysis', label: 'Analysis', icon: '◍' },
       { page: 'Roadmap', label: 'Roadmap', icon: '⌁' },
     ],
@@ -31,7 +29,7 @@ const NAV: { group: string; items: { page: Page; label: string; icon: string }[]
   {
     group: 'Practise',
     items: [
-      { page: 'Practice', label: 'Mock tests', icon: '⏱' },
+      { page: 'Practice', label: 'Practice library', icon: '⏱' },
       { page: 'Interview', label: 'Live interview', icon: '◉' },
     ],
   },
@@ -49,7 +47,7 @@ function Brand() {
 }
 
 function Auth({ onReady }: { onReady: (workspace: Workspace) => void }) {
-  const [register, setRegister] = useState(false)
+  const [register, setRegister] = useState(() => !localStorage.getItem('pp_returning'))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -62,6 +60,7 @@ function Auth({ onReady }: { onReady: (workspace: Workspace) => void }) {
     setError('')
     try {
       await api('auth/' + (register ? 'register' : 'login'), 'POST', { email, password })
+      localStorage.setItem('pp_returning', '1')
       onReady(await api<Workspace>('workspace'))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not sign in.')
@@ -70,36 +69,15 @@ function Auth({ onReady }: { onReady: (workspace: Workspace) => void }) {
     }
   }
 
-  function useDemo(address: string) {
-    setRegister(false)
-    setEmail(address)
-    setPassword('DemoPlacement123!')
-    setError('')
-  }
-
   return (
     <div className="auth">
       <section className="auth-intro">
         <Brand />
         <div className="auth-copy">
-          <p className="eyebrow">PLACEMENT READINESS</p>
-          <h1>Stop sending<br />the same résumé.</h1>
-          <p>Analyse the role, prove the gaps, practise under a timer and walk into the interview with a plan.</p>
-          <ul className="auth-points">
-            <li>Explainable résumé–role matching</li>
-            <li>Roadmap with free resources and mini projects</li>
-            <li>Timed aptitude, technical and debugging tests</li>
-            <li>Matched jobs and a live mock-interview partner</li>
-          </ul>
+          <h1>Your placement<br />workspace.</h1>
+          <p>Start with your résumé. Pick a role, practise the skills it needs and keep track of your applications.</p>
         </div>
         <img className="auth-art" src="/illustrations/auth-hero.svg" alt="" aria-hidden="true" />
-        <div className="auth-proof">
-          <div><strong>6</strong><span>role packs</span></div>
-          <div><strong>66</strong><span>original questions</span></div>
-          <div><strong>13</strong><span>demo openings</span></div>
-          <div><strong>1</strong><span>honest score</span></div>
-        </div>
-        <small>Local demo · your résumé stays on this machine.</small>
       </section>
       <form className="auth-form" onSubmit={submit}>
         <p className="eyebrow">STUDENT WORKSPACE</p>
@@ -109,18 +87,9 @@ function Auth({ onReady }: { onReady: (workspace: Workspace) => void }) {
         {register && <small>Use at least 10 characters.</small>}
         {error && <p className="error" role="alert">{error}</p>}
         <button disabled={busy}>{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</button>
-        <button type="button" className="quiet" onClick={() => { setRegister(!register); setError('') }}>
+        <button type="button" disabled={busy} className="quiet" onClick={() => { setRegister(!register); setError('') }}>
           {register ? 'Use an existing account' : 'Create an account'}
         </button>
-        <div className="demo-row">
-          <button type="button" className="demo-chip" disabled={busy} onClick={() => useDemo('asha@demo.local')}>
-            <strong>Try Asha</strong><span>strong Java evidence</span>
-          </button>
-          <button type="button" className="demo-chip" disabled={busy} onClick={() => useDemo('dev@demo.local')}>
-            <strong>Try Dev</strong><span>learning gaps</span>
-          </button>
-        </div>
-        <p className="fine-print">Demo password: DemoPlacement123! · both accounts are local and private.</p>
       </form>
     </div>
   )
@@ -130,6 +99,7 @@ function App() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const [roles, setRoles] = useState<Role[]>([])
   const [roleId, setRoleId] = useState(() => localStorage.getItem('pp_role') ?? 'software-engineer')
+  const [prepareEntry, setPrepareEntry] = useState<'resume' | 'target'>('target')
   const [page, setPage] = useState<Page>('Dashboard')
   const [analysisId, setAnalysisId] = useState<string | null>(() => localStorage.getItem('pp_analysis'))
   const [loading, setLoading] = useState(true)
@@ -148,11 +118,9 @@ function App() {
 
   function init(next: Workspace) {
     setWorkspace(next)
-    setPage(next.profile.raw ? 'Dashboard' : 'Profile')
-    if (analysisId && !next.items.some((item) => item.id === analysisId)) {
-      setAnalysisId(null)
-      localStorage.removeItem('pp_analysis')
-    }
+    setPage(next.profile.raw ? 'Dashboard' : 'Prepare')
+    setAnalysisId(next.items.find(item => item.id === analysisId)?.id ?? next.items[0]?.id ?? null)
+
   }
 
   useEffect(() => {
@@ -209,18 +177,22 @@ function App() {
   }
 
   function go(next: string) {
+    if (next === 'Profile' || next === 'Prepare') {
+      setPrepareEntry(next === 'Profile' ? 'resume' : 'target')
+      next = 'Prepare'
+    }
     if (!PAGES.includes(next as Page)) return
     if ((next === 'Analysis' || next === 'Roadmap') && !analysisId) {
-      setPage('Targets')
+      setPage('Prepare')
     } else {
       setPage(next as Page)
     }
     setMenu(false)
   }
 
-  function openAnalysis(id: string) {
+  function openAnalysis(id: string, destination: 'Analysis' | 'Roadmap' = 'Analysis') {
     setAnalysisId(id)
-    setPage('Analysis')
+    setPage(destination)
     setMenu(false)
   }
 
@@ -230,7 +202,14 @@ function App() {
   }
 
   async function signOut() {
-    await api('logout', 'POST').catch(() => undefined)
+    try {
+      await api('logout', 'POST')
+    } catch {
+      setError('Sign-out failed. Check the connection and try again.')
+      return
+    }
+    setError('')
+    setMenu(false)
     setWorkspace(null)
     setRoles([])
     setAnalysisId(null)
@@ -300,7 +279,7 @@ function App() {
           </div>
           <div className="topbar-actions">
             <button className="quiet" onClick={() => go('Practice')}>⚡ Quick test</button>
-            <button onClick={() => go('Targets')}>＋ New target</button>
+            <button onClick={() => go('Prepare')}>＋ New target</button>
           </div>
         </header>
 
@@ -309,18 +288,20 @@ function App() {
 
           <div className="page-enter" key={`${page}:${analysisId ?? ''}`}>
             {page === 'Dashboard' && (
-              <DashboardPage roles={roles} refresh={refresh} go={go} openAnalysis={openAnalysis} />
+              <DashboardPage refresh={refresh} go={go} openAnalysis={openAnalysis} />
             )}
-            {page === 'Profile' && (
-              <ProfilePage workspace={workspace} role={role} go={go} reload={async () => { await reloadWorkspace(); bump() }} />
-            )}
-            {page === 'Targets' && (
-              <TargetsPage
+            {page === 'Prepare' && (
+              <PreparePage
+                key={prepareEntry}
+                entry={prepareEntry}
                 roles={roles}
                 workspace={workspace}
                 roleId={roleId}
                 onRoleChange={changeRole}
-                reload={reloadWorkspace}
+                reload={async () => {
+                  await reloadWorkspace()
+                  bump()
+                }}
                 openAnalysis={openAnalysis}
               />
             )}
@@ -330,9 +311,9 @@ function App() {
             {page === 'Roadmap' && (
               <RoadmapPage analysisId={analysisId} roles={roles} roleId={roleId} go={go} />
             )}
-            {page === 'Practice' && <PracticePage roleId={roleId} onFinished={bump} />}
+            {page === 'Practice' && <PracticePage roleId={roleId} onFinished={bump} go={go} />}
             {page === 'Interview' && (
-              <InterviewPage role={role} roles={roles} onRoleChange={changeRole} onChanged={bump} />
+              <InterviewPage go={go} role={role} roles={roles} onRoleChange={changeRole} onChanged={bump} />
             )}
             {page === 'Jobs' && <JobsPage roles={roles} roleId={roleId} go={go} onTracked={bump} />}
             {page === 'Tracker' && <TrackerPage go={go} onChanged={bump} />}

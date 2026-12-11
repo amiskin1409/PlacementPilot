@@ -50,6 +50,8 @@ export type Analysis = {
   notice: string
   approved: string[]
   report: Report
+  tailored: Fields
+  reference?: { name: string; fit: number | null; ats: number | null; notes: string }
   proposals: Proposal[]
 }
 
@@ -60,6 +62,8 @@ export type InsightRow = {
   related: number
   related_via: string | null
   credit: number
+  present: boolean
+  listed: boolean
   strength: 'strong' | 'demonstrated' | 'claimed' | 'related' | 'missing'
   excerpt: string
   source: string
@@ -67,13 +71,32 @@ export type InsightRow = {
   decision: { kind?: string; detail?: string }
 }
 
-export type ATSCheck = { key: string; label: string; pass: boolean; detail: string; weight: number }
-export type ATS = { score: number; checks: ATSCheck[] }
+export type ATSCheck = {
+  key: string
+  label: string
+  pass: boolean
+  detail: string
+  weight: number
+  group?: 'format' | 'keyword'
+  fix?: string
+  value?: number
+}
+export type ATSGroup = { score: number; checks: ATSCheck[] }
+export type ATS = {
+  score: number
+  format_score: number
+  keyword_score: number | null
+  checks: ATSCheck[]
+  format?: ATSGroup
+  keyword?: ATSGroup | null
+}
 
 export type Insights = {
   role_fit: number
   required_score: number | null
   preferred_score: number | null
+  required_evidence: number | null
+  preferred_evidence: number | null
   exact_required_score: number | null
   evidence_score: number
   project_score: number
@@ -84,6 +107,56 @@ export type Insights = {
   strengths: InsightRow[]
   gaps: InsightRow[]
   next_actions: string[]
+}
+
+export type RoleFit = {
+  id: string
+  name: string
+  summary: string
+  fit: number
+  band: string
+  required_score: number | null
+  preferred_score: number | null
+  ats_score: number
+  format_score: number
+  keyword_score: number | null
+  found: string[]
+  strengths: string[]
+  gaps: string[]
+  weak: string[]
+}
+export type RoleFitList = { best: RoleFit | null; roles: RoleFit[] }
+
+export type ReviewPoint = { title: string; detail: string; evidence?: string }
+export type ReviewMinus = { title: string; detail: string; severity: 'high' | 'medium' | 'low' }
+export type ReviewChange = {
+  where: string
+  current: string
+  suggested: string
+  reason: string
+  section?: string
+  draft?: string
+}
+export type RewrittenResume = {
+  title: string
+  summary: string[]
+  skills: string[]
+  projects: string[]
+  experience: string[]
+  education: string[]
+  achievements: string[]
+  to_learn: string[]
+}
+export type Review = {
+  provider: 'rules' | 'llm'
+  role: string
+  generated: number
+  revision?: number
+  plus: ReviewPoint[]
+  minus: ReviewMinus[]
+  changes: ReviewChange[]
+  rewritten: RewrittenResume
+  notes: string[]
 }
 
 export type Resource = { title: string; platform: string; url: string; type: string; hours: number }
@@ -203,6 +276,7 @@ export type Job = {
   apply_url: string
   source: string
   saved: boolean
+  live?: boolean
   match: JobMatch
 }
 
@@ -213,7 +287,14 @@ export type JobFilters = {
   experience: string[]
 }
 
-export type JobsResponse = { total: number; jobs: Job[]; filters: JobFilters }
+export type LiveStatus = { enabled: boolean; provider: string | null; ttl_hours: number }
+export type JobsResponse = {
+  total: number
+  live_count: number
+  jobs: Job[]
+  filters: JobFilters
+  live: LiveStatus
+}
 
 export type Application = {
   id: string
@@ -275,7 +356,7 @@ export type Dashboard = {
     attempts: number
     recent: { percent: number; started: number }[]
   }
-  roadmap: { progress: { done: number; total: number; percent: number }; summary: string | null; role_name: string | null }
+  roadmap: { analysis: string | null; progress: { done: number; total: number; percent: number }; summary: string | null; role_name: string | null }
   applications: { counts: Record<string, number>; total: number }
   interview: { planned: number; completed: number; cancelled: number }
   jobs: Job[]

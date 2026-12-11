@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 
 load_dotenv()
-engine = create_engine(os.getenv("DATABASE_URL", "postgresql+psycopg://placement:placement@localhost:5432/placement"))
+engine = create_engine(os.getenv("DATABASE_URL", "sqlite:///" + (Path(__file__).resolve().parent.parent / "placement-local.db").as_posix()))
 
 
 def migrate():

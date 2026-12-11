@@ -1,0 +1,524 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { Analysis, Fields, Role, RoleFitList, Workspace } from '../api'
+import { api } from '../api'
+import { JourneySteps, Bar, ErrorNote, FieldEditor, Panel, Ring, Tag } from '../components'
+
+function template(pack: Role): { title: string; notice: string } {
+  return {
+    title: `${pack.name} preparation`,
+    notice: [
+      `Role: ${pack.name}`,
+      `Required skills: ${pack.required.join(', ')}`,
+      `Preferred skills: ${pack.preferred.join(', ')}`,
+      `Responsibilities: ${pack.summary}`,
+    ].join('\n'),
+  }
+}
+
+function fitTone(score: number) {
+  return score >= 80 ? 'good' : score >= 60 ? 'mid' : 'low'
+}
+
+export default function PreparePage({
+  entry,
+  roles,
+  workspace,
+  roleId,
+  onRoleChange,
+  reload,
+  openAnalysis,
+}: {
+  entry: 'resume' | 'target'
+  roles: Role[]
+  workspace: Workspace
+  roleId: string
+  onRoleChange: (role: string) => void
+  reload: () => Promise<void>
+  openAnalysis: (id: string) => void
+}) {
+  const hasSaved = Boolean(workspace.profile.raw)
+  const [step, setStep] = useState(hasSaved ? (entry === 'target' ? 3 : 2) : 1)
+  const [raw, setRaw] = useState(workspace.profile.raw ?? '')
+  const [sections, setSections] = useState<Fields | null>(workspace.profile.sections ?? null)
+  const [fit, setFit] = useState<RoleFitList | null>(null)
+  const [filename, setFilename] = useState('')
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); window.scrollTo(0, 0) }, [step])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [note, setNote] = useState('')
+  const [kind, setKind] = useState('Placement notice')
+  const [checker, setChecker] = useState('')
+  const [externalFit, setExternalFit] = useState('')
+  const [externalAts, setExternalAts] = useState('')
+  const [report, setReport] = useState('')
+  const [extraSection, setExtraSection] = useState('projects')
+  const [extraText, setExtraText] = useState('')
+  const companyDraft = useRef({ title: '', notice: '' })
+  const [title, setTitle] = useState('')
+  const [notice, setNotice] = useState('')
+  const [target, setTarget] = useState<Fields | null>(null)
+
+  const templateRole = useRef<string | null>(null)
+  const pack = useMemo(() => roles.find((item) => item.id === roleId), [roles, roleId])
+
+  useEffect(() => {
+    setRaw(workspace.profile.raw ?? '')
+    setSections(workspace.profile.sections ?? null)
+  }, [workspace])
+
+  useEffect(() => {
+    if (!workspace.profile.raw) return
+    let live = true
+    api<RoleFitList>('profile/role-fit')
+      .then(value => { if (live) setFit(value) })
+      .catch((err: Error) => live && setError(err.message))
+    return () => {
+      live = false
+    }
+  }, [workspace.profile])
+
+  useEffect(() => {
+    if (!pack || step !== 3 || kind !== 'Role template' || templateRole.current === pack.id) return
+    templateRole.current = pack.id
+    setTarget(null)
+    const built = template(pack)
+    setTitle(built.title)
+    setNotice(built.notice)
+  }, [pack, step, kind])
+
+  async function run(task: () => Promise<void>) {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    setNote('')
+    try {
+      await task()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Request failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function upload(file: File) {
+    return run(async () => {
+      const form = new FormData()
+      form.append('file', file)
+      const result = await api<{ raw: string; sections: Fields }>('upload', 'POST', form)
+      setFilename(file.name)
+      setStep(2)
+      setRaw(result.raw)
+      setSections(result.sections)
+      setNote('')
+    })
+  }
+
+  async function extract() {
+    return run(async () => {
+      const result = sections ?? await api<Fields>('parse/resume', 'POST', { raw })
+      setSections(result)
+      setTarget(null)
+      setStep(2)
+    })
+  }
+
+  async function saveResume() {
+    if (!sections) return
+    return run(async () => {
+      await api('profile', 'PUT', { raw, sections })
+      await reload()
+      setStep(3)
+      setNote('Résumé saved. Add the job you want to compare it with.')
+    })
+  }
+
+  function useRole(id: string) {
+    if (kind === 'Placement notice') companyDraft.current = { title, notice }
+    onRoleChange(id)
+    const next = roles.find((item) => item.id === id)
+    if (next) {
+      const built = template(next)
+      setKind('Role template')
+      setTitle(built.title)
+      setNotice(built.notice)
+      setTarget(null)
+    }
+    setStep(3)
+  }
+
+  async function importText(file: File, destination: 'notice' | 'report') {
+    await run(async () => {
+      const form = new FormData()
+      form.append('file', file)
+      const result = await api<{ raw: string }>('documents/text', 'POST', form)
+      if (destination === 'report') setReport(result.raw)
+      else {
+        setNotice(result.raw)
+        setTarget(null)
+      }
+      setNote(`Loaded ${file.name}. Review the text below.`)
+    })
+  }
+
+  async function importDetail(file: File) {
+    await run(async () => {
+      const form = new FormData()
+      form.append('file', file)
+      const result = await api<{ raw: string }>('documents/text', 'POST', form)
+      setExtraText(previous => [previous.trim(), result.raw.trim()].filter(Boolean).join('\n'))
+      setNote(`Loaded ${file.name}. Edit the text, then add it to the résumé.`)
+    })
+  }
+
+  function addExtra() {
+    if (!sections) return
+    const text = extraText.trim()
+    if (!text) return
+    const lines = text.split('\n').map(line => line.trim()).filter(Boolean)
+    setSections({
+      ...sections,
+      [extraSection]: [...(sections[extraSection] ?? []), ...lines],
+    })
+    setRaw(previous => [previous.trim(), text].filter(Boolean).join('\n'))
+    setExtraText('')
+    setNote(`Added ${lines.length} line(s) to ${extraSection}. The score will use them when you save.`)
+  }
+
+  async function extractTarget() {
+    return run(async () => {
+      const originalPack = kind === 'Role template' && pack && notice === template(pack).notice
+      const result = target ?? (originalPack
+        ? { required: pack.required, preferred: pack.preferred, responsibilities: [pack.summary], eligibility: [], deadlines: [] }
+        : await api<Fields>('parse/target', 'POST', { raw: notice }))
+      setTarget(result)
+      setStep(4)
+    })
+  }
+
+  async function compare() {
+    if (!target || !sections) return
+    return run(async () => {
+      const reference = checker.trim() || externalFit || externalAts || report.trim() ? {
+        name: checker.trim(), fit: externalFit === '' ? null : Number(externalFit),
+        ats: externalAts === '' ? null : Number(externalAts), notes: report.trim(),
+      } : undefined
+      const result = await api<Analysis>('analyses', 'POST', { raw: notice, title, kind, target, reference })
+      await reload()
+      openAnalysis(result.id)
+    })
+  }
+
+  const best = fit?.best
+  const sectionCount = Object.values(sections ?? {}).filter(lines => lines.some(line => line.trim())).length
+  const required = target?.required?.filter(line => line.trim()).length ?? 0
+  const preferred = target?.preferred?.filter(line => line.trim()).length ?? 0
+  const titles = ['Add your résumé', 'Check your résumé', 'Choose your target', 'Check the requirements']
+
+  return (
+    <div className="stack">
+      <header className="page-head"><div>
+        <p className="eyebrow">PREPARATION · STEP {step} OF 6</p>
+        <h1 ref={heading} tabIndex={-1}>{titles[step - 1]}</h1>
+      </div></header>
+      <JourneySteps step={step} />
+      <ErrorNote error={error} />
+      {(note || busy) && <p className="status">{busy ? 'Working…' : note}</p>}
+
+      {step === 1 && (
+        <div className="stack">
+          <Panel title="Upload or paste your résumé" eyebrow="STEP 1 · SOURCE">
+            <p className="muted">
+              We read the text inside the file, not the design. If your PDF is a scan,
+              has two columns or uses tables, paste the text instead so nothing is lost.
+              You can add anything we missed in the next step.
+            </p>
+            <div className="grid-2">
+              <label className="dropzone">
+                <span>Upload PDF or DOCX</span>
+                <small>Text-based files up to 5 MB. Scanned images cannot be read.</small>
+                <input
+                  type="file"
+                  accept=".pdf,.docx"
+                  disabled={busy}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    if (file) void upload(file)
+                  }}
+                />
+              </label>
+              <div className="hint-card">
+                <h3>What makes a strong résumé?</h3>
+                <ul>
+                  <li>Projects with the technology, what you built and one result.</li>
+                  <li>Skills you can defend in an interview.</li>
+                  <li>A GitHub or LinkedIn link near your email.</li>
+                </ul>
+              </div>
+            </div>
+            <label>
+              <span>Résumé text</span>
+              <textarea
+                disabled={busy}
+                rows={9}
+                value={raw}
+                placeholder="Paste your résumé here…"
+                onChange={(event) => {
+                  setRaw(event.target.value)
+                  setSections(null)
+                  setFilename('')
+                }}
+              />
+            </label>
+            <div className="button-row">
+              <button disabled={busy || !raw.trim()} onClick={() => void extract()}>Read my résumé</button>
+
+            </div>
+          </Panel>
+
+        </div>
+      )}
+
+      {step === 2 && sections && (
+        <div className="stack">
+          <Panel title="Check your résumé" eyebrow="STEP 2 · WHAT WE READ">
+            <p className="muted">
+              {filename || 'Pasted résumé text'} · {sectionCount} populated sections.
+              This is exactly the text used for scoring. Your keyword match reads the
+              whole résumé, so a missed heading does not hide a skill you really have.
+            </p>
+            {sectionCount < 3 && (
+              <p className="status warn">
+                Only {sectionCount} section(s) were detected. Add the missing details below
+                or paste the full text again before saving.
+              </p>
+            )}
+            <fieldset className="wizard-fields" disabled={busy}><FieldEditor fields={sections} onChange={setSections} /></fieldset>
+            <div className="button-row">
+              <button disabled={busy || !sectionCount} onClick={() => void saveResume()}>Save résumé and choose target</button>
+              <button className="quiet" disabled={busy} onClick={() => setStep(1)}>Back to source</button>
+            </div>
+          </Panel>
+
+          <Panel title="Add anything the parser missed" eyebrow="UPLOAD OR TYPE">
+            <p className="muted">
+              PDFs with two columns, tables or unusual headings are often read badly.
+              Add the missing projects, skills, internships or achievements here. We
+              append the text to the section you choose, so nothing is invented.
+            </p>
+            <div className="form-grid">
+              <label>
+                <span>Where should it go?</span>
+                <select value={extraSection} onChange={event => setExtraSection(event.target.value)}>
+                  <option value="projects">Projects</option>
+                  <option value="experience">Experience / internship</option>
+                  <option value="skills">Skills</option>
+                  <option value="achievements">Achievements / certifications</option>
+                  <option value="education">Education</option>
+                  <option value="summary">Summary / profile</option>
+                </select>
+              </label>
+              <label>
+                <span>Upload supporting text</span>
+                <small>PDF, DOCX or TXT. The text is loaded below so you can check it first.</small>
+                <input
+                  type="file"
+                  accept=".pdf,.docx,.txt"
+                  disabled={busy}
+                  onChange={event => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ''
+                    if (file) void importDetail(file)
+                  }}
+                />
+              </label>
+            </div>
+            <label>
+              <span>Missing details</span>
+              <textarea
+                rows={5}
+                maxLength={100000}
+                value={extraText}
+                disabled={busy}
+                placeholder={'One item per line, for example:\nBuilt a library tracker with Java and MySQL for 500 students.\nReduced report time by 40%.'}
+                onChange={event => setExtraText(event.target.value)}
+              />
+            </label>
+            <div className="button-row">
+              <button className="quiet" disabled={busy || !extraText.trim()} onClick={addExtra}>Add to {extraSection}</button>
+            </div>
+            <p className="fine-print">
+              Only add things you actually did. This app is a checklist and a coach,
+              not a real ATS.
+            </p>
+          </Panel>
+        </div>
+      )}
+
+      {step === 3 && (
+        <div className="stack">
+          <Panel title="Add the job description">
+            <p>Use the employer’s posting for the role you want to check. If you’re exploring roles, you can choose a template instead.</p>
+            <form onSubmit={event => { event.preventDefault(); void extractTarget() }}>
+            <fieldset className="wizard-fields" disabled={busy}>
+            <div className="form-grid">
+              <label>
+                <span>Starting point</span>
+                <select value={kind} onChange={(event) => {
+                  const value = event.target.value
+                  if (kind === 'Placement notice') companyDraft.current = { title, notice }
+                  setKind(value)
+                  setTarget(null)
+                  if (value === 'Placement notice') {
+                    setTitle(companyDraft.current.title)
+                    setNotice(companyDraft.current.notice)
+                  } else if (pack) {
+                    const built = template(pack)
+                    setTitle(built.title)
+                    setNotice(built.notice)
+                  }
+                }}>
+                  <option value="Placement notice">My job description</option>
+                  <option value="Role template">Use a role template</option>
+                </select>
+              </label>
+              {kind === 'Role template' && <label>
+                <span>Role pack</span>
+                <select value={roleId} onChange={(event) => useRole(event.target.value)}>
+                  {roles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>}
+            </div>
+            <label>
+              <span>Job title (required)</span>
+              <input required maxLength={180} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Zoho Software Engineer" />
+            </label>
+            {kind === 'Placement notice' && <label className="dropzone">
+              <span>Upload a job description</span>
+              <small>Text-based PDF, DOCX or UTF-8 TXT, up to 5 MB. You can also paste the posting below.</small>
+              <input type="file" aria-label="Upload a job description" accept=".pdf,.docx,.txt" onChange={event => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) void importText(file, 'notice')
+              }} />
+            </label>}
+            <label>
+              <span>{kind === 'Placement notice' ? 'Job description text (required)' : 'Role template text'}</span>
+              <textarea required maxLength={100000} rows={8} placeholder="Paste the posting here, including required and preferred skills." value={notice} onChange={(event) => {
+                setNotice(event.target.value)
+                setTarget(null)
+              }} />
+            </label>
+            <details className="role-options">
+              <summary>Compare with a checker you already use (optional)</summary>
+              <p>
+                If you ran the same résumé and job through another checker, enter the
+                numbers it reported. The analysis will show them beside this app’s
+                numbers and explain why the two can differ.
+              </p>
+              <label><span>Checker name</span><input value={checker} maxLength={150} onChange={event => setChecker(event.target.value)} /></label>
+              <div className="form-grid">
+                <label><span>Reported fit (%)</span><input type="number" min="0" max="100" step="any" value={externalFit} onChange={event => setExternalFit(event.target.value)} /></label>
+                <label><span>Reported ATS (%)</span><input type="number" min="0" max="100" step="any" value={externalAts} onChange={event => setExternalAts(event.target.value)} /></label>
+              </div>
+              <label><span>Upload checker report</span><small>PDF, DOCX or TXT, up to 5 MB. Uploading fills in the report text below.</small>
+                <input type="file" aria-label="Upload checker report" accept=".pdf,.docx,.txt" onChange={event => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ''
+                  if (file) void importText(file, 'report')
+                }} />
+              </label>
+              <label><span>Report text or notes</span><textarea rows={4} maxLength={100000} value={report} onChange={event => setReport(event.target.value)} /></label>
+            </details>
+            <div className="button-row">
+              <button type="submit" disabled={busy || !notice.trim() || !title.trim()}>Review job requirements</button>
+              <button type="button" className="quiet" disabled={busy} onClick={() => setStep(2)}>Back to résumé</button>
+            </div>
+            </fieldset>
+            </form>
+          </Panel>
+          <Panel
+            title="Which role fits this résumé?"
+            eyebrow="BASED ON YOUR SAVED RÉSUMÉ"
+            actions={fit ? <small className="muted">Ranked across {fit.roles.length} role packs</small> : undefined}
+          >
+            {!fit ? (
+              <p>{error ? 'Role ranking is unavailable. You can still choose a target below.' : 'Calculating role matches from your saved résumé…'}</p>
+            ) : (
+              <>
+                {best && (
+                  <div className="best-fit">
+                    <Ring score={best.fit} size={88} caption="best fit" />
+                    <div>
+                      <p className="eyebrow">YOUR BEST MATCH TODAY</p>
+                      <h3>{best.name}</h3>
+                      <p className="muted">{best.band} · Required keywords {best.required_score ?? '—'}% · ATS-style checklist {best.ats_score}%</p>
+                      <p className="fine-print">
+                        Fit is the share of this role’s listed skills found in your résumé
+                        text (required skills count 3× more than preferred). Evidence
+                        quality is shown separately in the analysis. The ATS-style score
+                        averages the format checklist ({best.format_score}%) and keyword
+                        coverage ({best.keyword_score ?? 0}%). Commercial ATS products use
+                        private rules, so expect some difference.
+                      </p>
+                    </div>
+                    <button disabled={busy} onClick={() => useRole(best.id)}>Use {best.name} →</button>
+                  </div>
+                )}
+                <details className="role-options"><summary>Compare all {fit.roles.length} roles</summary><div className="role-fit-grid">
+                  {fit.roles.map((item) => (
+                    <article className={`fit-card ${item.id === roleId ? 'active' : ''}`} key={item.id}>
+                      <div className="fit-card-head">
+                        <strong>{item.name}</strong>
+                        <span className={`pill ${fitTone(item.fit)}`}>{item.fit}%</span>
+                      </div>
+                      <Bar value={item.fit} />
+                      <p className="muted">{item.band}</p>
+                      {item.found.length > 0 && (
+                        <p className="fine-print">Proven: {item.found.map((skill) => <Tag key={skill} tone="good">{skill}</Tag>)}</p>
+                      )}
+                      {item.weak.length > 0 && (
+                        <p className="fine-print">Listed, needs proof: {item.weak.map((skill) => <Tag key={skill} tone="mid">{skill}</Tag>)}</p>
+                      )}
+                      {item.gaps.length > 0 && (
+                        <p className="fine-print">Missing: {item.gaps.map((skill) => <Tag key={skill} tone="low">{skill}</Tag>)}</p>
+                      )}
+                      <button className="quiet" disabled={busy} onClick={() => useRole(item.id)}>{item.id === roleId ? 'Selected' : 'Use this role'}</button>
+                    </article>
+                  ))}
+                </div></details>
+              </>
+            )}
+          </Panel>
+
+
+
+        </div>
+      )}
+      {step === 4 && target && (
+        <Panel title={title}>
+          <p className="muted">{required} required · {preferred} preferred. Edit the extracted requirements to match the notice.</p>
+          <fieldset className="wizard-fields" disabled={busy}><FieldEditor fields={target} onChange={setTarget} /></fieldset>
+          {required + preferred === 0 && <p className="status">Add at least one required or preferred skill to calculate a match.</p>}
+          <div className="button-row">
+            <button disabled={busy || !title.trim() || required + preferred === 0} onClick={() => void compare()}>Compare with my résumé</button>
+            <button className="quiet" disabled={busy} onClick={() => setStep(3)}>Back to target</button>
+          </div>
+        </Panel>
+      )}
+
+      {workspace.items.length > 0 && step === 3 && (
+        <Panel title="Saved analyses" eyebrow="HISTORY">
+          <div className="stack-sm">
+            {workspace.items.map((item) => (
+              <button className="list-row" key={item.id} onClick={() => openAnalysis(item.id)}>
+                <span><strong>{item.title}</strong><small>Open review and improved résumé</small></span>
+                <span>→</span>
+              </button>
+            ))}
+          </div>
+        </Panel>
+      )}
+    </div>
+  )
+}
