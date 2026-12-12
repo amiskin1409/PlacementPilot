@@ -1,8 +1,41 @@
+
+# Environment variables
 .env
+.env.*
+!.env.example
+
+# Python
 .venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Frontend
 node_modules/
 dist/
-__pycache__/
-*.db
 *.tsbuildinfo
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+
+# Local testing
 local_tests/
+test-results/
+playwright-report/
+
+# Logs
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
