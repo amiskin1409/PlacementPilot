@@ -59,7 +59,7 @@ def clean_term(item):
     return text.strip(" -*•·.,;:")
 
 
-def listed_terms(text, explicit):
+def listed_terms(text, explicit, review):
     result = []
     for clause in re.split(r"[•]|\s+and\s+", text, flags=re.I):
         terms = []
@@ -72,6 +72,12 @@ def listed_terms(text, explicit):
             names = skills_in(term)
             if names:
                 terms.extend(names)
+                # Keep unfamiliar product names occurring beside a known skill in prose.
+                for token in re.findall(r"\b(?:[A-Z][a-z0-9]+){2,}[A-Za-z0-9]*\b", term):
+                    if not skills_in(token):
+                        terms.append(token)
+                if explicit and len(term.split()) > 4 and canonical(term) not in names:
+                    review.append(item.strip())
             elif explicit:
                 # Preserve an unfamiliar requirement instead of dropping it.
                 # Reject sentence fragments so prose does not become a skill.
@@ -82,6 +88,8 @@ def listed_terms(text, explicit):
                             r"\b(?:is|are|be|have|has|will|can|should|must|know|knows|use|uses|used)\b",
                             term, re.I)):
                     terms.append(canonical(term))
+                else:
+                    review.append(item.strip())
         if terms:
             result.extend([" or ".join(distinct(terms))] if re.search(r"\s+or\s+", clause, re.I) else terms)
     return result
@@ -124,7 +132,10 @@ def parse_target(raw):
                 continue
             # Only technology names contribute to coverage. Record the threshold verbatim.
             explicit = False
-        out[group].extend(listed_terms(text, explicit))
+        review = []
+        out[group].extend(listed_terms(text, explicit, review))
+        if review:
+            out.setdefault("review", []).extend(review)
     out["required"] = distinct(out["required"])
     out["preferred"] = [term for term in distinct(out["preferred"]) if term not in out["required"]]
     return out

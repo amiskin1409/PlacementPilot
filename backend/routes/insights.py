@@ -1,10 +1,14 @@
 """Explainable insights for a saved analysis or the current profile."""
 import json
+from typing import Literal
+
+from pydantic import BaseModel, Field
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from .. import match
-from ..catalog import role as role_pack
+from ..catalog import resources, role as role_pack
+from ..roadmap import estimated_hours, fallback_resources
 from ..db import engine
 from ..deps import owned_analysis, student
 
@@ -16,6 +20,41 @@ def analysis_insights(analysis_id: str, role: str | None = None, u=Depends(stude
     with engine.connect() as db:
         snapshot, _ = owned_analysis(db, analysis_id, u["id"])
     return match.insights(snapshot)
+
+
+class Scenario(BaseModel):
+    skills: dict[str, Literal["mention", "project"]] = Field(max_length=100)
+    comparison_role: str | None = Field(default=None, max_length=100)
+
+
+def scenario_result(snapshot, current, assumptions):
+    projected = match.insights(snapshot, assumptions=assumptions)
+    score = projected["readiness"]
+    return {
+        "current": current["readiness"], "projected": score,
+        "delta": round(score - current["readiness"], 1) if score is not None else None,
+        "coverage": projected["role_fit"],
+        "remaining": [r["skill"] for r in projected["gaps"]],
+    }
+
+
+@router.post("/analyses/{analysis_id}/simulate")
+def simulate(analysis_id: str, scenario: Scenario, u=Depends(student)):
+    with engine.connect() as db:
+        snapshot, _ = owned_analysis(db, analysis_id, u["id"])
+    current = match.insights(snapshot)
+    valid = set(current["required"] + current["preferred"])
+    if scenario.skills.keys() - valid:
+        raise HTTPException(422, "Choose skills from the reviewed analysis.")
+    result = scenario_result(snapshot, current, scenario.skills)
+    result["hours"] = sum(estimated_hours(resources().get(s) or fallback_resources(s)) for s in scenario.skills)
+    if scenario.comparison_role:
+        pack = role_pack(scenario.comparison_role)
+        if not pack:
+            raise HTTPException(422, "Unknown comparison role.")
+        alternate = {**snapshot, "target": {"required": pack["required"], "preferred": pack["preferred"]}}
+        result["comparison"] = scenario_result(alternate, match.insights(alternate), scenario.skills)
+    return result
 
 
 @router.get("/profile/insights")

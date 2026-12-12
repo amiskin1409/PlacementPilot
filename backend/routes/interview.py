@@ -8,7 +8,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from .. import evidence, match
+from .. import evidence, interview_rubrics, match
 from ..metrics import METRIC
 from ..catalog import role as role_pack
 from ..db import engine
@@ -67,6 +67,7 @@ def sessions(db, owner: str) -> list[dict]:
 
 def prep(profile: dict, role_id: str, pack: dict) -> dict:
     questions = list(BEHAVIOURAL)
+    questions.extend(item[1] for item in interview_rubrics.for_role(pack))
     topics = pack.get("interviewTopics", [])
     for topic in topics[:5]:
         questions.append(f"Revise {topic} and be ready to explain the core concepts with one example.")
@@ -103,6 +104,8 @@ def interview(role: str = "software-engineer", u=Depends(student)):
 
 
 class DrillAnswer(BaseModel):
+    role: str = Field(default="software-engineer", max_length=80)
+    question: str = Field(default="", max_length=500)
     answer: str = Field(min_length=10, max_length=4000)
 
 
@@ -118,7 +121,19 @@ def drill_feedback(body: DrillAnswer, u=Depends(student)):
         ("Outcome", bool(METRIC.search(answer) or re.search(r"\b(?:result|enabled|resolved|prevented)\b", answer, re.I)),
          "Explain the observed outcome and how you checked it."),
     ]
-    return {"signals": [label for label, present, _ in signals if present],
+    pack = role_pack(body.role)
+    if not pack:
+        raise HTTPException(422, "Unknown role.")
+    rubric = interview_rubrics.feedback(body.question, answer, pack)
+    if rubric:
+        with engine.begin() as db:
+            if rubric["review"]:
+                query(db, "INSERT INTO interview_focus(student,role,skill) VALUES (:owner,:role,:skill) "
+                      "ON CONFLICT(student,role,skill) DO NOTHING", owner=u["id"], role=pack["id"], skill=rubric["skill"])
+            else:
+                query(db, "DELETE FROM interview_focus WHERE student=:owner AND role=:role AND skill=:skill",
+                      owner=u["id"], role=pack["id"], skill=rubric["skill"])
+    return {"rubric": rubric, "signals": [label for label, present, _ in signals if present],
             "suggestions": [hint for _, present, hint in signals if not present]}
 
 

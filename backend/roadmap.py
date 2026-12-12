@@ -38,17 +38,33 @@ def _weeks_until(target_date: str | None) -> int | None:
     return max(1, math.ceil(days / 7)) if days >= 0 else 0
 
 
-def _project_for(skill: str, pack: dict | None, target_gaps: set[str]) -> dict:
-    if pack:
-        candidates = [idea for idea in pack.get("projectIdeas", []) if skill in idea.get("skills", [])]
-        if candidates:
-            idea = max(candidates, key=lambda item: len(target_gaps.intersection(item["skills"])))
-            return {"title": idea["title"], "brief": idea["brief"],
-                    "target_skills": sorted(target_gaps.intersection(idea["skills"]))}
-    return {
-        "title": f"Mini project using {skill}",
-        "brief": f"Build a small, working feature that uses {skill} and record one measurable result.",
-    }
+def _project_for(skill, pack, gaps, projects):
+    ideas = (pack or {}).get("projectIdeas", [])
+    candidates = [idea for idea in ideas if skill in idea["skills"]]
+    idea = max(candidates, key=lambda item: len(gaps.intersection(item["skills"])), default=None)
+    stack = idea["skills"] if idea else [skill]
+    addressed = [term for term in stack if term in gaps]
+    # Prefer extending a real project when it already proves part of the proposed stack.
+    overlap = [(len({edge["skill"] for edge in project["evidence"]
+                     if edge["kind"] == "demonstrated" and edge["skill"] in stack}), project["title"])
+               for project in projects if project["title"] != "Untitled project"]
+    count, existing = max(overlap, default=(0, ""))
+    title = f"Extend {existing} with {skill}" if count else (idea["title"] if idea else f"Build a feature with {skill}")
+    brief = idea["brief"] if idea else f"Demonstrate how {skill} solves one reproducible user task."
+    focus = ", ".join(addressed)
+    return {"title": title, "brief": brief, "target_skills": addressed, "stack": stack,
+            "role": (pack or {}).get("name", "Reviewed target"),
+            "scope": "Extend existing work" if count else "Build a portfolio project",
+            "milestones": [f"Define the input, output and success condition for {title}.",
+                           f"Diagram where {focus} fits and implement one complete workflow.",
+                           "Test a representative example and a failure case. Record the observed results."],
+            "delivery": "Provide a reproducible local demo, setup commands and a README with the design and measured results.",
+            "checkpoint": f"Show a reviewer where {focus} is used and reproduce the result from a clean checkout.",
+            "interview": f"What alternatives did you consider for {skill}, and what evidence supports your choice?"}
+
+
+def estimated_hours(items):
+    return min(20, max(3, sum(item.get("hours", 4) for item in items)))
 
 
 def generate(insight: dict, role_id: str, hours_per_week: int = 8, target_date: str | None = None) -> dict:
@@ -64,7 +80,7 @@ def generate(insight: dict, role_id: str, hours_per_week: int = 8, target_date: 
     for index, gap in enumerate(gaps):
         skill = gap["skill"]
         items = resources().get(skill) or fallback_resources(skill)
-        hours = min(20, max(3, sum(item.get("hours", 4) for item in items)))
+        hours = estimated_hours(items)
         total += hours
         steps.append(
             {
@@ -80,7 +96,7 @@ def generate(insight: dict, role_id: str, hours_per_week: int = 8, target_date: 
                 "estimated_hours": hours,
                 "week": max(1, math.ceil(total / hours_per_week)),
                 "resources": items,
-                "project": _project_for(skill, pack, target_gaps),
+                "project": _project_for(skill, pack, target_gaps, insight.get("project_evidence", [])),
                 "checkpoint": f"Ship the mini project, then add one truthful bullet proving {skill}.",
                 "status": "todo",
             }

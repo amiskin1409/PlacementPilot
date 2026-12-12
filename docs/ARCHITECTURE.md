@@ -14,7 +14,7 @@ flowchart LR
   Match --> Analysis[Coverage, readiness and source excerpts]
   Analysis --> Roadmap[Study plan and project suggestions]
   Analysis --> Export[Reviewed edits and PDF]
-  Analysis --> Simulation[Browser simulation]
+  Analysis --> Simulation[Read-only readiness simulation]
   Review --> Roles[Rank role packs]
 ```
 

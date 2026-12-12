@@ -21,7 +21,7 @@ Use the data flow in ARCHITECTURE.md and the timed walkthrough in DEMO_GUIDE.md.
 1. **Why develop the app?** A résumé can list tools without showing how the student used them. Evidence links let a reader inspect the source.
 2. **Who reviews extracted data?** The student can correct sections and target fields before comparison.
 3. **Which uploads work?** The master résumé accepts readable PDF, DOCX and UTF-8 TXT files. Students can also paste text.
-4. **What happens with an image-only scan?** Empty text extraction produces an actionable error. Pasted text can continue the workflow.
+4. **What happens with an image-only scan?** On supported Windows hosts, embedded images on textless pages go through local OCR. If recognition fails, the student can paste the text.
 5. **Where are skills defined?** backend/data/skills.json holds stable IDs, names, aliases, categories and weighted relationships.
 6. **Why version the taxonomy?** A change can alter a computed review. Cache validation includes the version.
 7. **Why match longer aliases first?** A specific term such as React Native takes precedence over a shorter alias.
@@ -37,7 +37,7 @@ Use the data flow in ARCHITECTURE.md and the timed walkthrough in DEMO_GUIDE.md.
 17. **What does keyword fit measure?** Coverage across applicable target groups, with required skills weighted three times as heavily as preferred skills.
 18. **How is an absent preferred group handled?** The scoring formula redistributes weight across applicable components.
 19. **What happens without a target?** Readiness has an insufficient-information state. Format checks can still run.
-20. **What does the simulator change?** It updates hypothetical coverage in browser state. The saved evidence is available for comparison.
+20. **What does the simulator change?** The backend recalculates readiness from hypothetical skill or project credit in memory. The saved evidence remains available for comparison.
 21. **How is an edit approved?** The analysis stores a revisioned decision. Export applies approved edits to the tailored résumé.
 22. **How is model output constrained?** The model selects indices for local wording alternatives. Invalid output triggers deterministic processing.
 23. **What happens if a provider times out?** The wording path uses local rules. A failed live-jobs refresh reports unavailability.

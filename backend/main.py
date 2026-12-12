@@ -22,7 +22,10 @@ from reportlab.lib.pagesizes import A4
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 from sqlalchemy.exc import IntegrityError
 
+from starlette.concurrency import run_in_threadpool
+
 from .documents import page_text
+from .ocr import OcrUnavailable, recognize_pages
 from .db import engine
 from .deps import digest, password_hash, query, student
 from . import evidence as ev
@@ -122,7 +125,7 @@ def delete_account(body: AccountDeletion, response: Response, u=Depends(student)
     salt, stored = u["password"].split(".")
     if not secrets.compare_digest(stored, password_hash(body.password, bytes.fromhex(salt))):
         raise HTTPException(403, "Enter your current password to delete the account.")
-    tables = ("analysis_reviews", "roadmaps", "attempts", "saved_jobs", "applications",
+    tables = ("interview_focus", "analysis_reviews", "roadmaps", "attempts", "saved_jobs", "applications",
               "interview_sessions", "analyses", "sessions")
     with engine.begin() as db:
         for table in tables:
@@ -169,7 +172,17 @@ async def document_text(file: UploadFile, allow_txt: bool = False) -> str:
             document = PdfReader(io.BytesIO(data))
             if len(document.pages)>40:
                 raise HTTPException(422, "Choose up to 40 pages or paste your text.")
-            raw = "\n".join(page_text(page) for page in document.pages)
+            pages = [page_text(page) for page in document.pages]
+            scans = [index for index, text in enumerate(pages)
+                     if not text.strip() and len(document.pages[index].images)]
+            if scans:
+                try:
+                    recognized = await run_in_threadpool(recognize_pages, data, scans)
+                except OcrUnavailable as error:
+                    raise HTTPException(422, str(error)) from None
+                for index, text in zip(scans, recognized):
+                    pages[index] = text
+            raw = "\n".join(pages)
         elif name.endswith(".docx"):
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
                 if "word/document.xml" not in archive.namelist():
@@ -243,7 +256,7 @@ def create(body: Target, u=Depends(student)):
     profile = json.loads(u["profile"])
     if not profile:
         raise HTTPException(422, "Save the reviewed master resume first.")
-    if set(body.target) != {"required", "preferred", "responsibilities", "eligibility", "deadlines"}:
+    if set(body.target) - {"review"} != {"required", "preferred", "responsibilities", "eligibility", "deadlines"}:
         raise HTTPException(422, "Review the target fields first.")
     target = body.target.copy()
     for group in ("required", "preferred"):

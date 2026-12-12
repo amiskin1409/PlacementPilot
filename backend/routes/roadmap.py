@@ -59,6 +59,10 @@ def create_plan(analysis_id: str, body: PlanRequest, u=Depends(student)):
         snapshot, _ = owned_analysis(db, analysis_id, u["id"])
         insight = match.insights(snapshot)
         plan = generate(insight, pack["id"], body.hours_per_week, body.target_date)
+        focus = query(db, "SELECT skill FROM interview_focus WHERE student=:owner AND role=:role ORDER BY skill",
+                      owner=u["id"], role=pack["id"]).scalars().all()
+        if focus:
+            plan["advice"].append("Revisit reference concepts from your interview practice: " + ", ".join(focus) + ".")
         roadmap_id = str(uuid.uuid4())
         created = int(time.time())
         query(

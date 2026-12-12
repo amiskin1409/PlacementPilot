@@ -99,6 +99,7 @@ export type ATS = {
 export type Insights = {
   project_evidence: { title: string; evidence: { skill: string; excerpt: string; kind: string }[] }[]
   readiness: number | null
+  review_clauses: string[]
   readiness_insufficient: boolean
   readiness_components: { label: string; score: number; weight: number; original_weight: number }[]
   unknown_requirements: string[]
@@ -136,7 +137,7 @@ export type RoleFit = {
   gaps: string[]
   weak: string[]
 }
-export type RoleFitList = { best: RoleFit | null; roles: RoleFit[] }
+export type RoleFitList = { best: RoleFit | null; roles: RoleFit[]; paths: { kind: string; role: string; name: string; demonstrated: string[]; missing: string[] }[] }
 
 export type ReviewPoint = { title: string; detail: string; evidence?: string }
 export type ReviewMinus = { title: string; detail: string; severity: 'high' | 'medium' | 'low' }
@@ -182,7 +183,7 @@ export type RoadmapStep = {
   estimated_hours: number
   week: number
   resources: Resource[]
-  project: { title: string; brief: string }
+  project: { title: string; brief: string; target_skills?: string[]; stack?: string[]; role?: string; scope?: string; milestones?: string[]; delivery?: string; checkpoint?: string; interview?: string }
   checkpoint: string
   status: 'todo' | 'doing' | 'done'
 }
@@ -389,7 +390,12 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
     const payload = await response.json().catch(() => ({}))
     throw new Error(typeof payload.detail === 'string' ? payload.detail : 'Something went wrong. Try again.')
   }
-  return response.json() as Promise<T>
+  const data = await response.json()
+  if ((path === 'profile/role-fit' && !Array.isArray(data?.paths)) ||
+      (/^analyses\/[^/]+\/insights(?:\?|$)/.test(path) && !Array.isArray(data?.review_clauses))) {
+    throw new Error('The running PlacementPilot server is older than this page. Restart Start Placement Pilot.cmd and refresh.')
+  }
+  return data as T
 }
 
 export function when(seconds: number | null): string {

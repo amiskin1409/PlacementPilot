@@ -56,6 +56,56 @@ class CareerAnalysisTests(unittest.TestCase):
         self.assertEqual(degree["required"], [])
         self.assertEqual(len(degree["eligibility"]), 1)
 
+    def test_unresolved_clause_survives_review_and_ai_requires_source_text(self):
+        from .routes.ai import RequirementReview, suggest_requirements
+        clause = "work across customer operations using NimbusWidget"
+        fields = evidence.parse_target("Required: SQL and " + clause)
+        self.assertEqual(fields["required"], ["SQL"])
+        self.assertEqual(fields["review"], [clause])
+        mixed = evidence.parse_target("Required: connect Python services securely with NimbusWidget")
+        self.assertEqual(mixed["required"], ["Python", "NimbusWidget"])
+        self.assertEqual(len(mixed["review"]), 1)
+        body = RequirementReview(clauses=fields["review"])
+        with patch("backend.llm.settings", return_value={"enabled": True}), patch("backend.llm.chat_json") as provider:
+            provider.return_value = {"suggestions": [{"clause": 0, "skill": "NimbusWidget"},
+                                                     {"clause": 0, "skill": "Rust"},
+                                                     {"clause": 9, "skill": "customer"}]}
+            self.assertEqual(suggest_requirements(body, {})["suggestions"], [{"clause": clause, "skill": "NimbusWidget"}])
+
+    def test_failed_sqlite_migration_preserves_existing_data_and_can_retry(self):
+        import tempfile
+        from sqlalchemy import create_engine, inspect, text
+        from sqlalchemy.exc import SQLAlchemyError
+        from . import db
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            engine = create_engine("sqlite:///" + (root / "legacy.db").as_posix())
+            try:
+                with patch.object(db, "engine", engine), patch.object(db, "MIGRATIONS", root):
+                    (root / "001.sql").write_text("CREATE TABLE profiles (name TEXT);", encoding="utf8")
+                    db.migrate()
+                    with engine.begin() as conn:
+                        conn.execute(text("INSERT INTO profiles VALUES ('fixture')"))
+                    upgrade = root / "002.sql"
+                    upgrade.write_text("ALTER TABLE profiles ADD COLUMN role TEXT; INVALID SQL;", encoding="utf8")
+                    with self.assertRaises(SQLAlchemyError):
+                        db.migrate()
+                    self.assertEqual([col["name"] for col in inspect(engine).get_columns("profiles")], ["name"])
+                    upgrade.write_text("ALTER TABLE profiles ADD COLUMN role TEXT;", encoding="utf8")
+                    db.migrate()
+                    db.migrate()
+                    with engine.connect() as conn:
+                        self.assertEqual(conn.execute(text("SELECT name,role FROM profiles")).one(), ("fixture", None))
+            finally:
+                engine.dispose()
+
+    def test_career_paths_require_demonstrated_evidence(self):
+        raw = "Projects\nBuilt a Java system that records each library loan."
+        paths = match.role_fit_breakdown({"raw": raw, "sections": evidence.resume_sections(raw)})["paths"]
+        self.assertTrue(paths)
+        self.assertTrue(all("Java" in path["demonstrated"] for path in paths))
+        self.assertFalse(match.role_fit_breakdown({"sections": {"skills": ["Java"]}})["paths"])
+
     def test_contacts_and_ambiguity(self):
         text = "https://github.com/python/aws python@example.org"
         for skill in ["Git", "GitHub", "Python", "AWS"]:

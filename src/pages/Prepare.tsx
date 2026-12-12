@@ -19,6 +19,39 @@ function fitTone(score: number) {
   return score >= 80 ? 'good' : score >= 60 ? 'mid' : 'low'
 }
 
+type RequirementHints = { mode: 'offline' | 'fallback' | 'hybrid'; suggestions: {clause: string; skill: string}[] }
+
+function ReviewClauses({ fields, change }: {fields: Fields; change: (fields: Fields) => void}) {
+  const [hints, setHints] = useState<RequirementHints | null>(null)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const clauses = (fields.review || []).filter(line => line.trim() && line.length <= 500).slice(0, 12)
+  async function interpret() {
+    setPending(true)
+    setError('')
+    try {
+      setHints(await api<RequirementHints>('ai/requirements', 'POST', {clauses}))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not review the clauses.')
+    } finally { setPending(false) }
+  }
+  return <div>
+    <p>The review field contains wording that needs your interpretation. Add the relevant skills to Required or Preferred before comparing.</p>
+    {clauses.length > 0 && <button className="quiet" disabled={pending} onClick={() => void interpret()}>
+      {pending ? 'Checking clauses…' : 'Send review clauses to configured AI'}</button>}
+    {hints && <p role="status">{hints.mode === 'offline' ? 'Offline mode. Review the wording manually.'
+      : hints.mode === 'fallback' ? 'AI suggestions unavailable. Review the wording manually.'
+      : 'AI-assisted review. Check each suggestion against the quotation.'}</p>}
+    {hints?.suggestions.map(item => <div key={item.clause + item.skill}>
+      <strong>{item.skill}</strong><blockquote>{item.clause}</blockquote>
+      {['required', 'preferred'].map(group => <button className="quiet" key={group}
+        disabled={fields.required.includes(item.skill) || fields.preferred.includes(item.skill)}
+        onClick={() => change({...fields, [group]: [...fields[group], item.skill]})}>Add as {group}</button>)}
+    </div>)}
+    {error && <p role="alert">{error}</p>}
+  </div>
+}
+
 export default function PreparePage({
   entry,
   roles,
@@ -450,7 +483,7 @@ export default function PreparePage({
                   <div className="best-fit">
                     <Ring score={best.fit} size={88} caption="best fit" />
                     <div>
-                      <p className="eyebrow">YOUR BEST MATCH TODAY</p>
+                      <p className="eyebrow">HIGHEST KEYWORD COVERAGE</p>
                       <h3>{best.name}</h3>
                       <p className="muted">{best.band} · Required keywords {best.required_score ?? '—'}% · ATS-style checklist {best.ats_score}%</p>
                       <p className="fine-print">
@@ -465,6 +498,15 @@ export default function PreparePage({
                     <button disabled={busy} onClick={() => useRole(best.id)}>Use {best.name} →</button>
                   </div>
                 )}
+                {fit.paths.length > 0 && <details className="role-options">
+                  <summary>Career paths supported by your evidence</summary>
+                  {fit.paths.map(path => <article key={path.role}>
+                    <h4>{path.kind} · {path.name}</h4>
+                    <p>Demonstrated requirements · {path.demonstrated.join(', ')}</p>
+                    <p>Missing requirements · {path.missing.join(', ') || 'None'}</p>
+                    <button className="quiet" onClick={() => useRole(path.role)}>Use {path.name}</button>
+                  </article>)}
+                </details>}
                 <details className="role-options"><summary>Compare all {fit.roles.length} roles</summary><div className="role-fit-grid">
                   {fit.roles.map((item) => (
                     <article className={`fit-card ${item.id === roleId ? 'active' : ''}`} key={item.id}>
@@ -499,6 +541,7 @@ export default function PreparePage({
         <Panel title={title}>
           <p className="muted">{required} required · {preferred} preferred. Edit the extracted requirements to match the notice.</p>
           <fieldset className="wizard-fields" disabled={busy}><FieldEditor fields={target} onChange={setTarget} /></fieldset>
+          {Boolean(target.review?.length) && <ReviewClauses key={JSON.stringify(target.review)} fields={target} change={setTarget} />}
           {required + preferred === 0 && <p className="status">Add at least one required or preferred skill to calculate a match.</p>}
           <div className="button-row">
             <button disabled={busy || !title.trim() || required + preferred === 0} onClick={() => void compare()}>Compare with my résumé</button>

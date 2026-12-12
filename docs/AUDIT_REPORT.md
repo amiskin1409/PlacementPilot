@@ -37,3 +37,21 @@ These were found while verifying the V2 implementation against the acceptance cr
 ## Open issues
 
 Multicolumn reading order, ambiguous mixed prose, broad qualification extraction and detailed profile-specific accuracy need a larger evaluation corpus. The PDF regression supplied in the brief could not run because the actual file was absent; a synthetic equivalent ran instead. OCR is optional and platform-dependent. PostgreSQL, live providers, hosted CI and public deployment were outside the verified environment. Inspect comprehensive rate limiting, retention and deletion before a public launch.
+## Core acceptance review, December 12
+
+The section 37 criteria were checked against the running local application and disposable student workspaces. The numbers below correspond to the original brief.
+
+| Criteria | Verification | Scope |
+|---|---|---|
+| 1–3. Headings, project grouping and AI skills | Nonstandard heading and stack fixtures, original nine-skill notice, aligned and staggered PDF API fixtures | English-language synthetic inputs |
+| 4. Unknown requirements | Provisional IDs, unfamiliar names in mixed clauses, original uncertain clause preserved for review, provider reply validated against its source | Free-form extraction remains heuristic |
+| 5–6. Contact links and metrics | Contact-only profile, bare years, software versions, scale and duration checks | Labelled regression cases |
+| 7–9. Related skills, weights and mandatory gaps | Related evidence keeps mandatory keyword coverage at zero. Absent groups redistribute weight. Missing skills remain visible. | Matching and API tests |
+| 10–12. Bounded scores, traceability and determinism | Normalization and repeatability tests, evidence levels and project quotations, insufficient-information state | Scores reflect evidence on the reviewed target |
+| 13–14. Offline and working frontend | Core suites run offline. Chrome exercised the compiled readiness simulator, alternate role and interview feedback. Mobile navigation checked at 390 px. | Live providers have separate verification requirements |
+| 15–16. Input errors and privacy | Upload limits, image-only fallback, bad credentials, wrong-owner simulation, account deletion and cross-account isolation | Local regression coverage, independent security review outstanding |
+| 17–18. Existing data and migrations | Isolated SQLite upgrade, deliberately failed DDL, successful retry, idempotency and retention of the existing row | PostgreSQL workload unverified locally |
+| 19–20. Regression suites and install | All three API suites, focused tests, local OCR, compiled browser and fresh Windows dependency install and build | Actual private résumé absent |
+| 21–22. Honest product status and blockers | Curated job status, labelled hypothetical scores, unscored clauses and optional AI fallback are explicit. The tracker lists external verification and remaining limitations. | No public release was performed |
+
+The keyword comparison originally had its own browser-only formula. The readiness simulator now calls a read-only API backed by the matching engine. In interview practice, rubric feedback checks reference terms. It is not an objective grade for a free-form technical answer.

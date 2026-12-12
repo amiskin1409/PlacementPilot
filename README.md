@@ -4,7 +4,7 @@ A local, single-college career-readiness workspace for students preparing for pl
 
 Phase 1 began as a résumé–JD comparator. It is now a full vertical slice: analyse a role, see exactly which claims you can prove, turn the gaps into a study plan, test yourself under a server-enforced timer, find openings that fit, and practise with a human before the real interview.
 
-The Analysis page includes evidence-based readiness, a project-to-skill evidence view and a simulator for hypothetical keyword coverage. The Generative AI Engineer role is available in the existing role selector. Live interview includes local written-answer feedback.
+The Analysis page includes evidence-based readiness, a project-to-skill evidence view and a readiness simulator with a cross-role comparison. The Generative AI Engineer role is available in the existing role selector. Live interview includes local written-answer feedback.
 
 [Project report](docs/PROJECT_REPORT.md) · [Scoring methodology](docs/SCORING_METHODOLOGY.md) · [Verified tests](docs/TEST_REPORT.md) · [Implementation tracker](docs/IMPLEMENTATION_TRACKER.md)
 
@@ -139,7 +139,7 @@ The acceptance suites use a temporary SQLite database by default. Run the focuse
 
 ## Limits and honest boundaries
 
-- Extraction is English-language and tuned to the included notices. Review uncommon skills, mixed required/preferred sentences, multi-column résumés and project grouping. Scans require pasted text.
+- Extraction is English-language and tuned to the included notices. Review uncommon skills, mixed required/preferred sentences, multi-column résumés and project grouping. On Windows with a local OCR language installed, uploads can recognize up to five image-only PDF pages. Other environments can use pasted text.
 - Scores measure résumé evidence and practice performance, not hiring outcomes. Student confirmations are self-reported. The ATS panel is an explainable heuristic, not a real applicant-tracking system and not a prediction of shortlisting.
 - The review and rewritten résumé are suggestions. Bracketed prompts must be replaced with facts the student can defend; the Review tab provides an upload-or-type box that appends or replaces the actual bullet before regenerating. The app never invents employers, dates, metrics or technologies.
 - Jobs are curated examples by default. A licensed live provider can be enabled with keys, but availability and freshness depend on that provider. PlacementPilot never scrapes LinkedIn or Naukri, opens official company pages and never submits applications for you.

@@ -83,42 +83,71 @@ function SkillDecision({
   )
 }
 
-function KeywordSimulator({ insight }: { insight: Insights }) {
+type ScenarioScore = {current: number; projected: number; delta: number; coverage: number; remaining: string[]}
+type ScenarioResult = ScenarioScore & {hours: number; comparison?: ScenarioScore}
+
+function ReadinessSimulator({ id, insight, roles }: { id: string; insight: Insights; roles: Role[] }) {
   const [selected, setSelected] = useState<string[]>([])
-  const groups = [insight.required, insight.preferred.filter(skill => !insight.required.includes(skill))]
-  const weights = [3, 1]
-  let numerator = 0
-  let denominator = 0
-  groups.forEach((skills, index) => {
-    if (!skills.length) return
-    const found = skills.filter(skill => selected.includes(skill) || insight.rows.some(row => row.skill === skill && row.present))
-    numerator += weights[index] * found.length / skills.length
-    denominator += weights[index]
-  })
-  const missing = insight.rows.filter(row => !row.present)
-  if (!missing.length) return null
-  return (
-    <details className="panel">
-      <summary>Simulate a skill improvement</summary>
-      <p>Select skills to see how evidence for them could change keyword coverage.</p>
-      {missing.map(row => (
-        <label key={row.skill}><input type="checkbox" checked={selected.includes(row.skill)}
-          onChange={event => setSelected(event.target.checked ? [...selected, row.skill] : selected.filter(skill => skill !== row.skill))} />
-          {row.skill}</label>
-      ))}
-      <p aria-live="polite">Current coverage {insight.role_fit}% · Simulated coverage {Math.round(1000 * numerator / denominator) / 10}%</p>
-    </details>
-  )
+  const [level, setLevel] = useState('project')
+  const [compare, setCompare] = useState('')
+  const [result, setResult] = useState<ScenarioResult | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  if (!insight.rows.length) return null
+
+  async function calculate() {
+    setBusy(true)
+    setResult(null)
+    setError('')
+    try {
+      const skills = Object.fromEntries(selected.map(skill => [skill, level]))
+      setResult(await api<ScenarioResult>('analyses/' + id + '/simulate', 'POST', {
+        skills, comparison_role: compare || null,
+      }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Simulation unavailable.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <details className="panel">
+    <summary>Simulate a skill improvement</summary>
+    <fieldset disabled={busy} onChange={() => setResult(null)}>
+      <legend>Hypothetical improvements</legend>
+      <label>Evidence to add<select value={level} onChange={event => setLevel(event.target.value)}>
+        <option value="project">Demonstrated in a project</option><option value="mention">Listed as a skill</option>
+      </select></label>
+      {insight.rows.map(row => <label key={row.skill}>
+        <input type="checkbox" checked={selected.includes(row.skill)} onChange={event =>
+          setSelected(event.target.checked ? [...selected, row.skill] : selected.filter(skill => skill !== row.skill))} />
+        {row.skill} · {insight.required.includes(row.skill) ? 'Required' : 'Preferred'}
+      </label>)}
+      <label>Compare another career path<select value={compare} onChange={event => setCompare(event.target.value)}>
+        <option value="">Current target only</option>
+        {roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}
+      </select></label>
+      <button disabled={!selected.length} onClick={() => void calculate()}>{busy ? 'Calculating…' : 'Calculate projection'}</button>
+    </fieldset>
+    {error && <ErrorNote error={error} />}
+    {result && <div aria-live="polite">
+      <p>Current readiness {result.current}% · Hypothetical readiness {result.projected}% · Gain {result.delta} points</p>
+      <p>Simulated coverage {result.coverage}% · Estimated study time {result.hours} hours</p>
+      <p>Remaining evidence gaps · {result.remaining.join(', ') || 'None'}</p>
+      {result.comparison && <p>{roles.find(role => role.id === compare)?.name} · Current {result.comparison.current}% · Hypothetical {result.comparison.projected}%</p>}
+    </div>}
+  </details>
 }
 
 export default function AnalysisPage({
   id,
-  role,
+  role, roles,
   go,
   reloadWorkspace,
 }: {
   id: string
   role: Role | undefined
+  roles: Role[]
   go: (page: string) => void
   reloadWorkspace: () => Promise<void>
 }) {
@@ -358,6 +387,10 @@ export default function AnalysisPage({
 
       <details className="panel">
         <summary>Evidence-based readiness · {coverage(insight.readiness)}</summary>
+        {insight.review_clauses.length > 0 && <div>
+          <p>This score covers the reviewed skills. These clauses still need interpretation.</p>
+          <ul>{insight.review_clauses.map((clause, index) => <li key={index}>{clause}</li>)}</ul>
+        </div>}
         {insight.readiness === null
           ? <p>Not enough information yet. Missing required skills stay in the calculation, so add a target with at least one requirement.</p>
           : insight.readiness_components.map(item => (
@@ -389,7 +422,7 @@ export default function AnalysisPage({
         </Panel>
       )}
 
-      <KeywordSimulator key={id} insight={insight} />
+      <ReadinessSimulator key={id + analysis.revision} id={id} insight={insight} roles={roles} />
 
       <div className="tabs">
         {tabs.map((item) => (

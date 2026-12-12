@@ -200,6 +200,15 @@ export default function RoadmapPage({
                         <h4>Prove it with a project</h4>
                         <p><strong>{step.project.title}</strong></p>
                         <p className="muted">{step.project.brief}</p>
+                        {step.project.milestones && <details>
+                          <summary>Project milestones and evaluation</summary>
+                          <p>{step.project.scope} · {step.project.role}</p>
+                          <p>Gaps addressed · {step.project.target_skills?.join(', ')}</p>
+                          <p>Suggested stack · {step.project.stack?.join(', ')}</p>
+                          <ol>{step.project.milestones.map(item => <li key={item}>{item}</li>)}</ol>
+                          <p>{step.project.delivery}</p><p>{step.project.checkpoint}</p>
+                          <p>Interview question · {step.project.interview}</p>
+                        </details>}
                       </div>
                     </div>
                     <p className="checkpoint">✓ {step.checkpoint}</p>

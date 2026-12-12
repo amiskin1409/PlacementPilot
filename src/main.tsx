@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type TouchEve
 import { createRoot } from 'react-dom/client'
 import type { Role, Workspace } from './api'
 import { api } from './api'
+import { Empty } from './components'
 import './style.css'
 import AnalysisPage from './pages/Analysis'
 import DashboardPage from './pages/Dashboard'
@@ -129,7 +130,7 @@ function App() {
       .then((value) => {
         if (!live) return
         init(value)
-        void loadRoles()
+        void loadRoles().catch((err: Error) => setError(err.message))
       })
       .catch((err: Error) => {
         if (!live) return
@@ -182,11 +183,7 @@ function App() {
       next = 'Prepare'
     }
     if (!PAGES.includes(next as Page)) return
-    if ((next === 'Analysis' || next === 'Roadmap') && !analysisId) {
-      setPage('Prepare')
-    } else {
-      setPage(next as Page)
-    }
+    setPage(next as Page)
     setMenu(false)
   }
 
@@ -237,10 +234,9 @@ function App() {
   }
 
   if (loading) return <main className="boot"><span className="spinner" />Opening PlacementPilot…</main>
-  if (!workspace) return <Auth onReady={(value) => { init(value); void loadRoles(); setLoading(false) }} />
+  if (!workspace) return <Auth onReady={(value) => { init(value); void loadRoles().catch((err: Error) => setError(err.message)); setLoading(false) }} />
 
   const role = roles.find((item) => item.id === roleId)
-  const hasAnalysis = Boolean(analysisId)
 
   return (
     <div className={`shell ${menu ? 'menu-open' : ''}`}>
@@ -251,13 +247,11 @@ function App() {
             <div className="nav-group" key={group.group}>
               <p className="eyebrow">{group.group}</p>
               {group.items.map((item) => {
-                const disabled = (item.page === 'Analysis' || item.page === 'Roadmap') && !hasAnalysis
                 return (
                   <button
                     key={item.page}
                     className={page === item.page ? 'nav-item active' : 'nav-item'}
-                    disabled={disabled}
-                    title={disabled ? 'Create a target first' : item.label}
+                    title={item.label}
                     aria-current={page === item.page ? 'page' : undefined}
                     onClick={() => go(item.page)}
                   >
@@ -330,8 +324,15 @@ function App() {
                 openAnalysis={openAnalysis}
               />
             )}
+            {page === 'Analysis' && !analysisId && <section className="stack">
+              <header className="page-head"><h1>Résumé analysis</h1></header>
+              <Empty title="Create your first comparison" action={<button onClick={() => go('Prepare')}>
+                {workspace.profile.raw ? 'Choose a target' : 'Add your résumé'}</button>}>
+                Compare your résumé with a job description to see required skills, supporting project evidence and gaps.
+              </Empty>
+            </section>}
             {page === 'Analysis' && analysisId && (
-              <AnalysisPage id={analysisId} role={role} go={go} reloadWorkspace={reloadWorkspace} />
+              <AnalysisPage id={analysisId} role={role} roles={roles} go={go} reloadWorkspace={reloadWorkspace} />
             )}
             {page === 'Roadmap' && (
               <RoadmapPage analysisId={analysisId} roles={roles} roleId={roleId} go={go} />

@@ -53,7 +53,7 @@ def _resume_text(snapshot: dict) -> str:
 
 
 @cached_skill_scan
-def skill_rows(snapshot: dict, skills: list[str]) -> list[dict]:
+def skill_rows(snapshot: dict, skills: list[str], assumptions: dict | None = None) -> list[dict]:
     """Evaluate every target skill with keyword presence and evidence credit.
 
     ``present`` answers the ATS question ("does the résumé mention it?").
@@ -77,6 +77,10 @@ def skill_rows(snapshot: dict, skills: list[str]) -> list[dict]:
         for neighbour in RELATED.get(skill, {}):
             if neighbour not in exact_points:
                 exact_points[neighbour] = evidence.evaluate(neighbour, snapshot)["points"]
+    for skill, level in (assumptions or {}).items():
+        exact_points[skill] = max(exact_points.get(skill, 0), 1 if level == "project" else 0.5)
+        if skill in records:
+            records[skill] = {**records[skill], "points": exact_points[skill]}
     rows = []
     for skill in skills:
         row = records[skill]
@@ -253,7 +257,7 @@ def ats_checks(profile: dict, target: dict | None = None) -> dict:
 
 
 @cached_skill_scan
-def insights(snapshot: dict, pack: dict | None = None) -> dict:
+def insights(snapshot: dict, pack: dict | None = None, *, assumptions: dict | None = None) -> dict:
     snapshot = {**snapshot, "decisions": snapshot.get("decisions", {}), "original": snapshot.get("original", "")}
     target = snapshot.get("target", {}) or {}
     required = list(target.get("required", []))
@@ -267,7 +271,7 @@ def insights(snapshot: dict, pack: dict | None = None) -> dict:
         if not preferred:
             preferred = list(pack.get("preferred", []))
 
-    rows = skill_rows(snapshot, required + [s for s in preferred if s not in required])
+    rows = skill_rows(snapshot, required + [s for s in preferred if s not in required], assumptions)
     required_rows = [r for r in rows if r["skill"] in required]
     preferred_rows = [r for r in rows if r["skill"] in preferred and r["skill"] not in required]
 
@@ -314,6 +318,7 @@ def insights(snapshot: dict, pack: dict | None = None) -> dict:
     projects = project_evidence(snapshot, [row["skill"] for row in rows])
     relevant = {edge["skill"] for project in projects for edge in project["evidence"]
                 if edge["kind"] == "demonstrated"}
+    relevant.update(row["skill"] for row in rows if (assumptions or {}).get(row["skill"]) == "project")
     relevant_score = round(100 * len(relevant) / len(rows), 1) if rows else None
     components = [
         ("Required keywords", required_score, 45), ("Preferred keywords", preferred_score, 15),
@@ -373,6 +378,7 @@ def insights(snapshot: dict, pack: dict | None = None) -> dict:
         "role_fit": role_fit,
         "readiness": readiness,
         "readiness_insufficient": readiness is None,
+        "review_clauses": [item for item in target.get("review", []) if item.strip()],
         "readiness_components": breakdown,
         "unknown_requirements": unknown,
         "alternative_groups": alternatives,
@@ -450,6 +456,8 @@ def role_fit_breakdown(profile: dict) -> dict:
     results = []
     for rid, pack in roles().items():
         insight = role_fit(profile, rid)
+        demonstrated = [r["skill"] for r in insight["rows"] if r["skill"] in pack["required"] and r["exact"] == 1]
+        missing = [r["skill"] for r in insight["rows"] if r["skill"] in pack["required"] and not r["present"]]
         results.append(
             {
                 "id": rid,
@@ -457,6 +465,9 @@ def role_fit_breakdown(profile: dict) -> dict:
                 "summary": pack["summary"],
                 "fit": insight["role_fit"],
                 "band": _fit_band(insight["role_fit"]),
+                "demonstrated_required": demonstrated,
+                "missing_required": missing,
+                "readiness": insight["readiness"],
                 "required_score": insight["required_score"],
                 "preferred_score": insight["preferred_score"],
                 "ats_score": insight["ats"]["score"],
@@ -471,7 +482,16 @@ def role_fit_breakdown(profile: dict) -> dict:
             }
         )
     results.sort(key=lambda item: item["fit"], reverse=True)
-    return {"best": results[0] if results else None, "roles": results}
+    paths = []
+    # Only suggest a path if the candidate has evidence for one of its requirements.
+    for kind, minimum, maximum in (("Closest evidence match", 0, 0), ("Adjacent role", 1, 2), ("Stretch role", 3, None)):
+        options = [r for r in results if r["demonstrated_required"] and len(r["missing_required"]) >= minimum
+                   and (maximum is None or len(r["missing_required"]) <= maximum)]
+        if options:
+            choice = max(options, key=lambda r: (r["readiness"], len(r["demonstrated_required"])))
+            paths.append({"kind": kind, "role": choice["id"], "name": choice["name"],
+                          "demonstrated": choice["demonstrated_required"], "missing": choice["missing_required"]})
+    return {"best": results[0] if results else None, "roles": results, "paths": paths}
 
 
 def recommend_role(profile: dict) -> dict | None:

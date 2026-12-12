@@ -1,6 +1,6 @@
 # Database design
 
-Ordered SQL migrations live in backend/migrations. The migrations table records applied filenames. The application retains its existing schema. SQLite connections now enable foreign-key enforcement. An existing database is opened in place during normal startup.
+Ordered SQL migrations live in backend/migrations. The migrations table records applied filenames. Migration 005 adds interview_focus, keyed by student, role and skill. It stores practice topics without answer text. SQLite connections enforce foreign keys. Migrations take a write lock and group DDL with the ledger update in one transaction. PostgreSQL migrations acquire a transaction-scoped advisory lock. An existing database is opened in place during normal startup.
 
 | Tables | Purpose |
 |---|---|

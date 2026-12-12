@@ -135,6 +135,18 @@ def run():
     assert dashboard["roadmap"]["progress"]["done"] == 1
     assert dashboard["next_actions"]
 
+    question = next(q for q in interview["prep_questions"] if "last seat" in q)
+    result = check(client.post("/api/interview/feedback", json={"question": question, "answer": "I would check the seat first."}))
+    assert result["rubric"]["review"] and result["rubric"]["followup"]
+    updated = check(client.post(f"/api/analyses/{analysis['id']}/roadmap", json={"role": "software-engineer"}))
+    assert any("interview practice: SQL" in advice for advice in updated["advice"])
+    result = check(client.post("/api/interview/feedback", json={"question": question,
+                   "answer": "Use a transaction with a lock. Rollback on a conflict and retry."}))
+    assert not result["rubric"]["review"]
+    if updated["steps"]:
+        project = updated["steps"][0]["project"]
+        assert project["target_skills"] and project["milestones"] and project["checkpoint"]
+
     status = check(client.get("/api/ai/status"))
     assert status["provider"] in ("rules", "llm")
     polished = check(client.post("/api/ai/polish", json={"lines": ["I was responsible for building a Java API."]}))

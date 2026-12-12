@@ -14,13 +14,21 @@ if engine.dialect.name == "sqlite":
         connection.execute("PRAGMA foreign_keys = ON")
 
 
+MIGRATIONS = Path(__file__).with_name("migrations")
+
+
 def migrate():
     with engine.begin() as db:
+        if db.dialect.name == "sqlite":
+            # Start a real SQLite transaction before DDL, including on legacy drivers.
+            db.exec_driver_sql("BEGIN IMMEDIATE")
+        elif db.dialect.name == "postgresql":
+            db.execute(text("SELECT pg_advisory_xact_lock(1479625081)"))
         db.execute(text("CREATE TABLE IF NOT EXISTS migrations (name VARCHAR(128) PRIMARY KEY)"))
-        for path in sorted(Path(__file__).with_name("migrations").glob("*.sql")):
+        for path in sorted(MIGRATIONS.glob("*.sql")):
             if db.execute(text("SELECT name FROM migrations WHERE name=:name"), {"name": path.name}).first():
                 continue
-            for statement in path.read_text().split(";"):
+            for statement in path.read_text(encoding="utf-8-sig").split(";"):
                 if statement.strip():
                     db.execute(text(statement))
             db.execute(text("INSERT INTO migrations VALUES (:name)"), {"name": path.name})

@@ -3,16 +3,16 @@ import type { Interview, InterviewSession, Role } from '../api'
 import { api, clock, when } from '../api'
 import { Bar, Empty, ErrorNote, Loading, Panel, Tag } from '../components'
 
-function AnswerFeedback() {
+function AnswerFeedback({role, question}: {role: string; question: string}) {
   const [answer, setAnswer] = useState('')
-  const [feedback, setFeedback] = useState<{signals: string[]; suggestions: string[]} | null>(null)
+  const [feedback, setFeedback] = useState<{signals: string[]; suggestions: string[]; rubric?: {mentioned: string[]; review: string[]; followup: string} | null} | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function reviewAnswer() {
     setBusy(true)
     setError('')
     try {
-      setFeedback(await api('interview/feedback', 'POST', {answer}))
+      setFeedback(await api('interview/feedback', 'POST', {answer, role, question}))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Feedback unavailable.')
     } finally {
@@ -28,6 +28,12 @@ function AnswerFeedback() {
     {error && <ErrorNote error={error} />}
     {feedback && <div aria-live="polite">
       <p>Answer structure detected · {feedback.signals.join(', ') || 'No signals found'}</p>
+      {feedback.rubric && <>
+        <p>Reference concepts mentioned · {feedback.rubric.mentioned.join(', ') || 'None detected'}</p>
+        <p>Concepts to revisit · {feedback.rubric.review.join(', ') || 'All detected'}</p>
+        <p>Follow-up · {feedback.rubric.followup}</p>
+        <small>Feedback uses term matching. Topics to revisit appear in the next roadmap for this role.</small>
+      </>}
       {feedback.suggestions.map(hint => <p key={hint}>{hint}</p>)}
     </div>}
   </details>
@@ -200,7 +206,7 @@ export default function InterviewPage({
         actions={<Tag tone={running ? 'good' : left === 0 ? 'mid' : 'info'}>{running ? 'Running' : left === 0 ? 'Time' : 'Ready'}</Tag>}
       >
         <p className="drill-question">{question}</p>
-        <AnswerFeedback key={role.id + question} />
+        <AnswerFeedback key={role.id + question} role={role.id} question={question} />
         <div className="drill-row">
           <div className={`timer ${left <= 10 ? 'low' : ''}`}>
             <small>Time left</small>

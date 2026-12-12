@@ -41,6 +41,16 @@ def run():
         if client is a:
             for endpoint in (url,url+"/pdf"):
                 assert b.get(endpoint).status_code==404
+        if client is a:
+            scenario = {"skills": {"REST APIs": "project"}, "comparison_role": "data-analyst"}
+            assert b.post(url + "/simulate", json=scenario).status_code == 404
+            before = check(a.get(url))
+            current = check(a.get(url + "/insights"))
+            projected = check(a.post(url + "/simulate", json=scenario))
+            assert projected["current"] == current["readiness"] < projected["projected"] <= 100
+            assert "comparison" in projected and "REST APIs" not in projected["remaining"]
+            assert check(a.get(url)) == before
+            assert a.post(url + "/simulate", json={"skills": {"unrelated": "project"}}).status_code == 422
         payload=dict(action="decision",revision=0,key="REST APIs",kind=choice,detail=resume if client is a else "")
         assert (b if client is a else a).patch(url,json=payload).status_code==404
         s = check(client.patch(url,json=payload))
@@ -107,6 +117,21 @@ def run():
     assert parsed["sections"]["projects"] == ["Campus tracker", "Built a Python tracker for a library."]
     free_form = check(a.post("/api/parse/target", json={"raw": "Python is required, but Docker is a plus."}))
     assert free_form["required"] == ["Python"] and free_form["preferred"] == ["Docker"]
+    if os.environ.get("PLACEMENT_TEST_WINDOWS_OCR") == "1":
+        from PIL import Image, ImageDraw, ImageFont
+        from reportlab.lib.utils import ImageReader
+        image = Image.new("RGB", (1000, 1000), "white")
+        ImageDraw.Draw(image).multiline_text((60, 60), "Projects\nCampus library tracker\nBuilt a Python dashboard for students.",
+                                             fill="black", font=ImageFont.truetype("arial.ttf", 42), spacing=25)
+        buf = io.BytesIO()
+        mixed = canvas.Canvas(buf, pagesize=(500, 500))
+        mixed.drawString(30, 470, "Technical Skills: SQL")
+        mixed.showPage()
+        mixed.drawImage(ImageReader(image), 0, 0, 500, 500)
+        mixed.save()
+        parsed = check(a.post("/api/upload", files={"file": ("mixed.pdf", buf.getvalue())}))
+        assert parsed["sections"]["skills"] == ["SQL"]
+        assert any("Python dashboard" in line for line in parsed["sections"]["projects"])
     plain = check(a.post("/api/upload", files={"file": ("cv.txt", b"Skills: Python")}))
     assert plain["sections"]["skills"] == ["Python"]
     for client in (a,b):

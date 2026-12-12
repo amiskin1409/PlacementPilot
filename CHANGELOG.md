@@ -17,3 +17,10 @@
 - Added hypothetical skill coverage, project evidence browsing and written interview structure feedback.
 - Constrained provider wording to local alternatives. Added account deletion, local authentication throttling, request tracing and cache versioning.
 - Added synthetic regressions, a labelled evaluation, a headless browser smoke test and CI configuration.
+## December 12 acceptance pass
+
+- Added local Windows OCR for image-only PDF pages, including mixed text/scan documents, and verified staggered two-column reading order.
+- Separated mandatory, preferred and waived requirements in prose. Preserved uncertain clauses for review and added opt-in, source-validated AI suggestions.
+- Connected hypothetical readiness and cross-role comparisons to the existing scoring engine. Added evidence-backed career paths and portfolio project milestones.
+- Added reference concepts and follow-up questions to interview practice. New roadmaps surface topics to revisit. Migration 005 stores only the topic, role and owner.
+- Verified fresh Windows installation, rollback and retry on SQLite, private scenario access and mobile navigation.
