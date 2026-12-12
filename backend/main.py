@@ -147,6 +147,7 @@ class Source(BaseModel):
 
 
 class Profile(Source):
+    column_pages: list[int] = Field(default_factory=list, max_length=40)
     sections: dict[str, list[str]]
 
 
@@ -160,7 +161,7 @@ def parse_target(body: Source, u=Depends(student)):
     return ev.parse_target(body.raw)
 
 
-async def document_text(file: UploadFile, allow_txt: bool = False) -> str:
+async def document_text(file: UploadFile, allow_txt: bool = False, column_pages=None) -> str:
     data = await file.read(5_000_001)
     if len(data)>5_000_000:
         raise HTTPException(413, "Upload a file under 5 MB or paste its text.")
@@ -172,7 +173,7 @@ async def document_text(file: UploadFile, allow_txt: bool = False) -> str:
             document = PdfReader(io.BytesIO(data))
             if len(document.pages)>40:
                 raise HTTPException(422, "Choose up to 40 pages or paste your text.")
-            pages = [page_text(page) for page in document.pages]
+            pages = [page_text(page, column_pages) for page in document.pages]
             scans = [index for index, text in enumerate(pages)
                      if not text.strip() and len(document.pages[index].images)]
             if scans:
@@ -220,8 +221,9 @@ async def read_document(file: UploadFile, u=Depends(student)):
 
 @app.post("/api/upload")
 async def upload(file: UploadFile, u=Depends(student)):
-    raw = await document_text(file, allow_txt=True)
-    return dict(raw=raw, sections=ev.resume_sections(raw))
+    column_pages = []
+    raw = await document_text(file, allow_txt=True, column_pages=column_pages)
+    return dict(raw=raw, sections=ev.resume_sections(raw), column_pages=column_pages)
 
 
 @app.put("/api/profile")
@@ -262,7 +264,7 @@ def create(body: Target, u=Depends(student)):
     for group in ("required", "preferred"):
         target[group] = ev.distinct(target[group])
     s = dict(title=body.title, kind=body.kind, notice=body.raw, target=target, sections=profile["sections"],
-             original=profile["raw"], decisions={}, approved=[])
+             original=profile["raw"], column_pages=profile.get("column_pages", []), decisions={}, approved=[])
     if body.reference:
         s["reference"] = body.reference.model_dump()
     id = str(uuid.uuid4())
@@ -323,23 +325,11 @@ def change(id: str, body: Change, u=Depends(student)):
             added = [line.strip() for line in text.splitlines() if line.strip()]
             existing = s.setdefault("sections", {}).setdefault(section, [])
             old = body.old.strip()
-            if old:
-                replaced = False
-                for index, line in enumerate(existing):
-                    if str(line).strip() == old:
-                        existing[index] = added[0]
-                        existing.extend(added[1:])
-                        replaced = True
-                        break
-                if not replaced:
-                    existing.extend(added)
-                if old in (s.get("original") or ""):
-                    s["original"] = s["original"].replace(old, text, 1)
-                else:
-                    s["original"] = ((s.get("original") or "").rstrip() + "\n" + text).strip()
-            else:
+            index = next((i for i, line in enumerate(existing) if line.strip() == old), None) if old else None
+            if index is None:
                 existing.extend(added)
-                s["original"] = ((s.get("original") or "").rstrip() + "\n" + text).strip()
+            else:
+                existing[index:index + 1] = added
         elif body.action == "reference":
             s["reference"] = {
                 "name": body.name.strip(),

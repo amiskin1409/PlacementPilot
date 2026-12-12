@@ -72,6 +72,7 @@ export default function PreparePage({
   const hasSaved = Boolean(workspace.profile.raw)
   const [step, setStep] = useState(hasSaved ? (entry === 'target' ? 3 : 2) : 1)
   const [raw, setRaw] = useState(workspace.profile.raw ?? '')
+  const [columnPages, setColumnPages] = useState(workspace.profile.column_pages ?? [])
   const [sections, setSections] = useState<Fields | null>(workspace.profile.sections ?? null)
   const [fit, setFit] = useState<RoleFitList | null>(null)
   const [filename, setFilename] = useState('')
@@ -96,12 +97,13 @@ export default function PreparePage({
   const pack = useMemo(() => roles.find((item) => item.id === roleId), [roles, roleId])
 
   useEffect(() => {
+    setColumnPages(workspace.profile.column_pages ?? [])
     setRaw(workspace.profile.raw ?? '')
     setSections(workspace.profile.sections ?? null)
   }, [workspace])
 
   useEffect(() => {
-    if (!workspace.profile.raw) return
+    if (!workspace.profile.raw || step !== 3) return
     let live = true
     api<RoleFitList>('profile/role-fit')
       .then(value => { if (live) setFit(value) })
@@ -109,7 +111,7 @@ export default function PreparePage({
     return () => {
       live = false
     }
-  }, [workspace.profile])
+  }, [workspace.profile, step])
 
   useEffect(() => {
     if (!pack || step !== 3 || kind !== 'Role template' || templateRole.current === pack.id) return
@@ -138,9 +140,10 @@ export default function PreparePage({
     return run(async () => {
       const form = new FormData()
       form.append('file', file)
-      const result = await api<{ raw: string; sections: Fields }>('upload', 'POST', form)
+      const result = await api<{ raw: string; sections: Fields; column_pages?: number[] }>('upload', 'POST', form)
       setFilename(file.name)
       setStep(2)
+      setColumnPages(result.column_pages ?? [])
       setRaw(result.raw)
       setSections(result.sections)
       setNote('')
@@ -159,7 +162,7 @@ export default function PreparePage({
   async function saveResume() {
     if (!sections) return
     return run(async () => {
-      await api('profile', 'PUT', { raw, sections })
+      await api('profile', 'PUT', { raw, sections, column_pages: columnPages })
       await reload()
       setStep(3)
       setNote('Résumé saved. Add the job you want to compare it with.')
@@ -213,7 +216,6 @@ export default function PreparePage({
       ...sections,
       [extraSection]: [...(sections[extraSection] ?? []), ...lines],
     })
-    setRaw(previous => [previous.trim(), text].filter(Boolean).join('\n'))
     setExtraText('')
     setNote(`Added ${lines.length} line(s) to ${extraSection}. The score will use them when you save.`)
   }
@@ -242,7 +244,7 @@ export default function PreparePage({
     })
   }
 
-  const best = fit?.best
+  const best = fit?.recommendations?.[0] ?? fit?.best
   const sectionCount = Object.values(sections ?? {}).filter(lines => lines.some(line => line.trim())).length
   const required = target?.required?.filter(line => line.trim()).length ?? 0
   const preferred = target?.preferred?.filter(line => line.trim()).length ?? 0
@@ -262,14 +264,12 @@ export default function PreparePage({
         <div className="stack">
           <Panel title="Upload or paste your résumé" eyebrow="STEP 1 · SOURCE">
             <p className="muted">
-              We read the text inside the file, not the design. If your PDF is a scan,
-              has two columns or uses tables, paste the text instead so nothing is lost.
-              You can add anything we missed in the next step.
+              Upload your résumé, then review the extracted sections. You can also paste the text.
             </p>
             <div className="grid-2">
               <label className="dropzone">
                 <span>Upload PDF, DOCX or TXT</span>
-                <small>Text-based files up to 5 MB. Scanned images cannot be read.</small>
+                <small>Up to 5 MB. Scanned PDFs require an available OCR engine.</small>
                 <input
                   type="file"
                   accept=".pdf,.docx,.txt"
@@ -292,11 +292,13 @@ export default function PreparePage({
             <label>
               <span>Résumé text</span>
               <textarea
+                aria-label="Résumé text"
                 disabled={busy}
                 rows={9}
                 value={raw}
                 placeholder="Paste your résumé here…"
                 onChange={(event) => {
+                  setColumnPages([])
                   setRaw(event.target.value)
                   setSections(null)
                   setFilename('')
@@ -317,8 +319,7 @@ export default function PreparePage({
           <Panel title="Check your résumé" eyebrow="STEP 2 · WHAT WE READ">
             <p className="muted">
               {filename || 'Pasted résumé text'} · {sectionCount} populated sections.
-              This is exactly the text used for scoring. Your keyword match reads the
-              whole résumé, so a missed heading does not hide a skill you really have.
+              Review these sections before saving. Keyword matching uses your edits.
             </p>
             {sectionCount < 3 && (
               <p className="status warn">
@@ -481,13 +482,14 @@ export default function PreparePage({
               <>
                 {best && (
                   <div className="best-fit">
-                    <Ring score={best.fit} size={88} caption="best fit" />
+                    <Ring score={best.readiness} size={88} caption="best fit" />
                     <div>
-                      <p className="eyebrow">HIGHEST KEYWORD COVERAGE</p>
+                      <p className="eyebrow">HIGHEST EVIDENCE-BASED READINESS</p>
                       <h3>{best.name}</h3>
                       <p className="muted">{best.band} · Required keywords {best.required_score ?? '—'}% · ATS-style checklist {best.ats_score}%</p>
+                      <p className="fine-print">{best.explanation}</p>
                       <p className="fine-print">
-                        Fit is the share of this role’s listed skills found in your résumé
+                        Keyword coverage is the share of this role’s listed skills found in your résumé
                         text (required skills count 3× more than preferred). Evidence
                         quality is shown separately in the analysis. The ATS-style score
                         averages the format checklist ({best.format_score}%) and keyword
@@ -498,6 +500,16 @@ export default function PreparePage({
                     <button disabled={busy} onClick={() => useRole(best.id)}>Use {best.name} →</button>
                   </div>
                 )}
+                {fit.recommendations && <details className="role-options">
+                  <summary>Top five roles by readiness</summary>
+                  {fit.recommendations.map(item => <article key={item.id}>
+                    <h4>{item.name} · {item.readiness}% readiness</h4>
+                    <p>{item.explanation}</p>
+                    <p>Strengths · {item.strengths.join(', ') || 'No demonstrated skills yet'}</p>
+                    <p>Missing requirements · {item.missing_required.join(', ') || 'None'}</p>
+                    <p>Verified practice answers · {Object.entries(item.verified_answers ?? {}).map(([skill, count]) => `${skill} (${count})`).join(', ') || 'None recorded'}</p>
+                  </article>)}
+                </details>}
                 {fit.paths.length > 0 && <details className="role-options">
                   <summary>Career paths supported by your evidence</summary>
                   {fit.paths.map(path => <article key={path.role}>

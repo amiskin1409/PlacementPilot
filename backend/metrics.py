@@ -17,6 +17,9 @@ def measurements(line: str) -> list[dict]:
     result = []
     for match in METRIC.finditer(line):
         value = match.group()
+        if "%" in value and re.search(r"\b(?:exams?|grades?|marks?|GPA|CGPA|class XII|class X)\b",
+                                      line[match.start():match.end() + 35].split(".")[0], re.I):
+            continue
         if re.search(r"revenue|cost|USD|INR|[$₹]", value, re.I):
             kind = "business impact"
         elif re.search(r"%|seconds?|minutes?|hours?|days?", value, re.I):

@@ -1,10 +1,9 @@
 """One endpoint that powers the student readiness dashboard."""
 import json
-import re
 
 from fastapi import APIRouter, Depends
 
-from .. import match
+from .. import evidence, match
 from ..catalog import role as role_pack
 from ..db import engine
 from ..deps import query, student
@@ -29,8 +28,9 @@ def completeness(profile: dict) -> dict:
         {"label": "Education section", "pass": filled(sections.get("education"))},
         {"label": "Skills section", "pass": filled(sections.get("skills"))},
         {"label": "Projects or experience", "pass": filled(projects) or filled(sections.get("experience"))},
-        {"label": "Portfolio or code link", "pass": bool(re.search(r"github|gitlab|linkedin|portfolio", raw, re.I))},
-        {"label": "Two concrete projects", "pass": sum(1 for line in projects if len(str(line).split()) >= 5) >= 2},
+        {"label": "Portfolio or code link", "pass": evidence.has_portfolio_url(match.reviewed_text(profile))},
+        {"label": "Two concrete projects", "pass": len({block["title"].casefold() for block in evidence.project_blocks(projects)
+             if any(evidence.concrete(line) for line in block["lines"])}) >= 2},
     ]
     passed = sum(1 for check in checks if check["pass"])
     return {"percent": round(100 * passed / len(checks)), "checks": checks}
@@ -104,9 +104,7 @@ def dashboard(u=Depends(student)):
 
     recommendation = match.recommend_role(profile) if profile else None
     recommended_pack = role_pack(recommendation["id"]) if recommendation else None
-    profile_fit = (
-        match.role_fit(profile, recommended_pack["id"])["role_fit"] if profile and recommended_pack else 0
-    )
+    profile_fit = recommendation["fit"] if recommendation else 0
 
     best_attempt = max(
         (round(100 * (row["score"] or 0) / row["total"], 1) for row in attempt_rows if row["total"]),

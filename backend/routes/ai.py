@@ -16,7 +16,7 @@ from .. import llm
 from ..deps import student
 from ..catalog import CONTACT
 from ..evidence import ACTION
-from ..metrics import METRIC
+from ..metrics import measurements
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
@@ -42,7 +42,7 @@ def clean(line: str) -> dict:
     notes = []
     if not ACTION.search(text[:40]):
         notes.append("Start with a strong action verb such as Built, Designed or Implemented.")
-    if METRIC.search(original) is None:
+    if not measurements(original):
         notes.append("Add one measurable result (users, %, requests, time saved).")
     if len(original.split()) > 32:
         notes.append("Trim this to one line; keep the action, technology and result.")

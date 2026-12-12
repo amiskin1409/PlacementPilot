@@ -3,6 +3,10 @@ import os
 import socket
 import tempfile
 import threading
+from time import perf_counter
+from urllib.parse import urlsplit
+from collections import defaultdict
+from statistics import median
 from pathlib import Path
 
 import uvicorn
@@ -25,9 +29,26 @@ def run():
             worker.start()
             try:
                 with sync_playwright() as playwright:
-                    browser = playwright.chromium.launch(channel=os.getenv("BROWSER_CHANNEL", "chrome"))
+                    browser = playwright.chromium.launch(channel=os.getenv("BROWSER_CHANNEL", "chrome") or None)
                     page = browser.new_page(base_url=base)
                     errors = []
+                    console_errors = []
+                    failed = []
+                    statuses = []
+                    started = {}
+                    timings = defaultdict(list)
+
+                    def response_seen(response):
+                        path = urlsplit(response.url).path
+                        if response.status >= 400:
+                            statuses.append((path, response.status))
+                        if path.startswith("/api/") and response.request in started:
+                            timings[path].append(1000 * (perf_counter() - started.pop(response.request)))
+
+                    page.on("request", lambda req: started.update({req: perf_counter()}))
+                    page.on("response", response_seen)
+                    page.on("requestfailed", lambda req: failed.append(urlsplit(req.url).path))
+                    page.on("console", lambda msg: console_errors.append(msg.type) if msg.type == "error" else None)
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     page.goto("/")
                     page.get_by_label("Email", exact=True).fill("new-student@example.invalid")
@@ -42,10 +63,34 @@ def run():
                     nav.get_by_role("button", name="Roadmap").click()
                     page.get_by_text("Choose a target first").wait_for()
                     nav.get_by_role("button", name="Prepare").click()
+                    for source in ("PLACEMENT_TEST_RESUME", "PLACEMENT_TEST_REFERENCE"):
+                        if not os.getenv(source):
+                            continue
+                        from .evidence import project_blocks
+                        with page.expect_response(lambda r: r.url.endswith("/api/upload")) as upload:
+                            page.locator('input[type=file]').first.set_input_files(os.environ[source])
+                        assert upload.value.ok
+                        blocks = project_blocks(upload.value.json()["sections"]["projects"])
+                        assert len(blocks) == 3, "Unexpected project count in private fixture"
+                        if source == "PLACEMENT_TEST_RESUME":
+                            assert all(any(line.startswith("Stack:") for line in b["lines"]) for b in blocks)
+                        page.get_by_role("button", name="Back to source").click()
+                    from .test_audit import synthetic_pdf
+                    with page.expect_response(lambda r: r.url.endswith("/api/upload")) as uploaded:
+                        page.locator('input[type=file]').first.set_input_files({
+                            "name": "synthetic.pdf", "mimeType": "application/pdf", "buffer": synthetic_pdf()})
+                    assert uploaded.value.json()["column_pages"] == [1]
+                    page.get_by_role("button", name="Back to source").click()
                     page.get_by_label("Résumé text", exact=True).fill(DEMO_RESUMES[0])
                     page.get_by_role("button", name="Read my résumé").click()
                     page.get_by_role("heading", name="Check your résumé", level=1, exact=True).wait_for()
+                    page.get_by_label("Missing details").fill("Built a synthetic testing tool for the library.")
+                    page.get_by_role("button", name="Add to projects", exact=True).click()
                     page.get_by_role("button", name="Save résumé and choose target").click()
+                    page.get_by_text("Top five roles by readiness").wait_for()
+                    saved_profile = page.request.get("/api/workspace").json()["profile"]
+                    assert saved_profile["raw"] == DEMO_RESUMES[0]
+                    assert "Built a synthetic testing tool for the library." in saved_profile["sections"]["projects"]
                     page.get_by_label("Job title (required)", exact=True).fill("Library developer")
                     page.get_by_label("Job description text (required)", exact=True).fill(DEMO_JD)
                     page.get_by_role("button", name="Review job requirements").click()
@@ -75,6 +120,14 @@ def run():
                     page.get_by_text("Simulate a skill improvement").wait_for()
                     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                     assert not errors, errors
+                    print("HTTP errors:", statuses, "transport failures:", failed,
+                          "console error count:", len(console_errors), "page exceptions:", len(errors))
+                    for path in ("/api/upload", "/api/profile/role-fit", "/api/analyses", "/api/workspace"):
+                        if timings[path]:
+                            print(path, "requests", len(timings[path]), "median ms", round(median(timings[path])))
+                    assert all(item == ("/api/workspace", 401) for item in statuses), statuses
+                    assert not failed, failed
+                    assert len(console_errors) <= len(statuses), console_errors
                     browser.close()
             finally:
                 server.should_exit = True

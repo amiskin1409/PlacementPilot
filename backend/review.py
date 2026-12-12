@@ -12,7 +12,7 @@ import time
 from . import evidence, llm
 from .catalog import mentions
 
-from .metrics import METRIC
+from .metrics import measurements
 CLEAN_OPEN = re.compile(r"^I\s+(?=(?:built|created|designed|implemented|tested|deployed|developed|wrote)\b)", re.I)
 
 PLACEHOLDER = "[your result — e.g. 30% faster, 500 users]"
@@ -28,7 +28,7 @@ def _tidy(line: str) -> tuple[str, list[str]]:
     reasons = []
     if not evidence.ACTION.search(original[:40]):
         reasons.append("start with an action verb")
-    if not METRIC.search(original):
+    if not measurements(original):
         reasons.append("add one measurable result")
     if len(original.split()) > 32:
         reasons.append("keep it to one line")
@@ -78,7 +78,7 @@ def build_review(snapshot: dict, insight: dict, role_name: str = "selected role"
             }
         )
     lines = [line for key in ("projects", "experience", "achievements") for line in sections.get(key, [])]
-    metric_lines = sum(1 for line in lines if METRIC.search(line))
+    metric_lines = sum(1 for line in lines if measurements(line))
     if metric_lines:
         plus.append(
             {

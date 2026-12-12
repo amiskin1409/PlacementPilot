@@ -1,10 +1,13 @@
 """Synthetic regression cases for the résumé-to-analysis path."""
 from pathlib import Path
+import os
 import unittest
 from unittest.mock import patch
 
 from . import catalog, evidence, llm, match
 from .metrics import METRIC
+
+PRIVATE_RESUME = Path(os.environ.get("PLACEMENT_TEST_RESUME") or "local_tests/resume.pdf")
 
 
 class CareerAnalysisTests(unittest.TestCase):
@@ -260,10 +263,11 @@ class CareerAnalysisTests(unittest.TestCase):
         self.assertEqual(block["repositories"], [raw[-1]])
         self.assertNotIn("Git", block["technologies"])
 
-    @unittest.skipUnless(Path("local_tests/resume.pdf").is_file(), "Private résumé PDF unavailable")
+    @unittest.skipUnless(PRIVATE_RESUME.is_file(), "Private résumé PDF unavailable")
     def test_private_resume(self):
         from pypdf import PdfReader
-        raw = "\n".join(page.extract_text() or "" for page in PdfReader("local_tests/resume.pdf").pages)
+        from backend.documents import page_text
+        raw = "\n".join(page_text(page) for page in PdfReader(PRIVATE_RESUME).pages)
         self.assertTrue(raw.strip(), "PDF has no extractable text")
         sections = evidence.resume_sections(raw)
         target = evidence.parse_target("Required: Python, LangChain, LangGraph, RAG, FAISS, FastAPI\n"
@@ -275,7 +279,7 @@ class CareerAnalysisTests(unittest.TestCase):
         self.assertTrue(all(row["excerpt"] in raw or row["excerpt"] in
                             "\n".join(sum(sections.values(), [])) for row in first["rows"]))
         # Numeric checks and generic messages avoid printing private text on failure.
-        self.assertTrue(any(sections["projects"]), "Review project heading extraction locally")
+        self.assertEqual(len(evidence.project_blocks(sections["projects"])), 3, "Expected three reviewed projects")
 
     @patch("backend.llm.settings", return_value={"enabled": True})
     @patch("backend.llm.chat_json")

@@ -12,10 +12,14 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - run: python -m pip install -r requirements.lock.txt
+      - run: python -m pip install -r requirements.lock.txt -r requirements-test.txt
       - run: npm ci
       - run: npm run build
-      - run: python -m unittest backend.test_career_analysis
+      - run: python -m pytest -q
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m backend.browser_smoke
+        env:
+          BROWSER_CHANNEL: ""
       - run: python -m backend.acceptance
       - run: python -m backend.acceptance_v2
       - run: python -m backend.acceptance_v3

@@ -15,6 +15,7 @@ export default function ProfilePage({
   go: (page: string) => void
 }) {
   const [raw, setRaw] = useState(workspace.profile.raw ?? '')
+  const [columnPages, setColumnPages] = useState(workspace.profile.column_pages ?? [])
   const [sections, setSections] = useState<Fields | null>(workspace.profile.sections ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -22,6 +23,7 @@ export default function ProfilePage({
   const [preview, setPreview] = useState<Insights | null>(null)
 
   useEffect(() => {
+    setColumnPages(workspace.profile.column_pages ?? [])
     setRaw(workspace.profile.raw ?? '')
     setSections(workspace.profile.sections ?? null)
   }, [workspace])
@@ -44,7 +46,8 @@ export default function ProfilePage({
     return run(async () => {
       const form = new FormData()
       form.append('file', file)
-      const result = await api<{ raw: string; sections: Fields }>('upload', 'POST', form)
+      const result = await api<{ raw: string; sections: Fields; column_pages?: number[] }>('upload', 'POST', form)
+      setColumnPages(result.column_pages ?? [])
       setRaw(result.raw)
       setSections(result.sections)
       setPreview(null)
@@ -55,7 +58,7 @@ export default function ProfilePage({
   async function save() {
     if (!sections) return
     return run(async () => {
-      await api('profile', 'PUT', { raw, sections })
+      await api('profile', 'PUT', { raw, sections, column_pages: columnPages })
       await reload()
       setNote('Master résumé saved. Every target keeps this version intact.')
     })
@@ -64,7 +67,7 @@ export default function ProfilePage({
   async function checkAts() {
     return run(async () => {
       if (sections) {
-        await api('profile', 'PUT', { raw, sections })
+        await api('profile', 'PUT', { raw, sections, column_pages: columnPages })
         await reload()
       }
       const result = await api<Insights>(`profile/insights?role=${role?.id ?? 'software-engineer'}`)
@@ -128,6 +131,7 @@ export default function ProfilePage({
             value={raw}
             placeholder="Paste your résumé here…"
             onChange={(event) => {
+              setColumnPages([])
               setRaw(event.target.value)
               setSections(null)
               setPreview(null)

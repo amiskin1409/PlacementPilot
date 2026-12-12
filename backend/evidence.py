@@ -5,6 +5,7 @@ catalogue lives in catalog.py and is shared with matching, roadmaps and jobs.
 """
 import re
 import unicodedata
+from urllib.parse import urlsplit
 
 from .requirements_parser import parse_target
 from .metrics import measurements
@@ -87,7 +88,7 @@ def _heading(line: str):
         return None
     lower = text.lower().rstrip(":").strip()
     for alias, key in HEADINGS:
-        if lower == alias:
+        if lower == alias or lower.replace(" ", "") == alias.replace(" ", ""):
             return key, ""
     for alias, key in HEADINGS:
         match = re.match(r"^" + re.escape(alias) + r"\s*([:–—-])\s*(.+)$", text, re.I)
@@ -132,7 +133,22 @@ def resume_sections(raw):
             section, remainder = found
             line = remainder
         if line:
-            out[section].append(line)
+            line = re.sub(r"^([•·–—])(?=\w)", r"\1 ", line)
+            if section == "projects":
+                pair = re.split(r"\s{3,}", line, maxsplit=1)
+                if len(pair) == 2 and not BULLET.match(line) and stack_like(pair[1]):
+                    out[section].extend([pair[0], "Stack: " + pair[1]])
+                    continue
+            previous = out[section][-1] if out[section] else ""
+            continuation = (section in ("projects", "experience") and not found and previous
+                            and (ACTION.search(previous) or BULLET.match(previous))
+                            and line[0].islower() and not STACK.match(line)
+                            and not stack_like(line) and not line.startswith(("http", "www."))
+                            and not previous.endswith((".", "!", "?", ":")))
+            if continuation:
+                out[section][-1] = previous[:-1] + line if previous.endswith("-") else previous + " " + line
+            else:
+                out[section].append(line)
     return out
 
 
@@ -167,6 +183,8 @@ def project_blocks(lines):
         is_title = (len(line.split()) <= 10 and not line.endswith((".", ";"))
                     and not ACTION.search(line) and not stack_like(line)
                     and not BULLET.match(line) and not line.startswith("http"))
+        if "|" in line and re.search(r"\b(?:19|20)\d{2}\b", line) and not BULLET.match(line):
+            is_title = True
         if ":" in line and line.partition(":")[0].lower() in {label for labels in PROJECT_FIELDS.values() for label in labels}:
             is_title = False
         if not blocks or is_title:
@@ -204,6 +222,33 @@ def technologies(line: str) -> list[str]:
     return skills_in(line)
 
 
+def has_portfolio_url(text: str) -> bool:
+    pattern = (r"(?<![\w@./-])(?:https?://|www\.|(?=(?:github\.com|gitlab\.com|"
+               r"linkedin\.com|behance\.net|leetcode\.com)/))[^\s<>]+")
+    for candidate in re.finditer(pattern, text, re.I):
+        url = candidate.group().rstrip(".,);]")
+        try:
+            parts = urlsplit(url if "://" in url else "https://" + url)
+            host = (parts.hostname or "").lower().removeprefix("www.")
+            if parts.username or parts.password or parts.port:
+                continue
+        except ValueError:
+            continue
+        path = parts.path.strip("/")
+        if host == "linkedin.com":
+            if re.fullmatch(r"in/[\w%-]+", path):
+                return True
+        elif host in {"github.com", "gitlab.com", "behance.net", "leetcode.com"}:
+            if re.fullmatch(r"[\w-]+(?:/[\w./%-]+)?", path):
+                return True
+        elif re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,}", host) and (
+            host.endswith((".github.io", ".gitlab.io")) or
+            re.search(r"(?:portfolio|personal website)\s*[:|-]?\s*$", text[:candidate.start()], re.I)
+        ):
+            return True
+    return False
+
+
 def describe_project(block):
     lines = block["lines"]
     urls = [url.rstrip(".,)") for line in lines for url in re.findall(r"https?://[^\s<>]+", line)]
@@ -227,7 +272,9 @@ def _evidence_level(best: dict, block: dict | None) -> int:
     if best["points"] <= 0:
         return 0
     if best["points"] >= 1:
-        if measurements(best["excerpt"] or "") or (block and block.get("repositories")):
+        if measurements(best["excerpt"] or "") or (block and any(
+                re.search(r"https?://(?:www\.)?(?:github|gitlab)\.com/[\w-]+/[\w.-]+", line, re.I)
+                for line in block["lines"])):
             return 4
         return 3
     if best["source"] in ("projects", "experience", "education", "achievements"):

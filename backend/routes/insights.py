@@ -7,10 +7,10 @@ from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException
 
 from .. import match
-from ..catalog import resources, role as role_pack
+from ..catalog import canonical, resources, role as role_pack
 from ..roadmap import estimated_hours, fallback_resources
 from ..db import engine
-from ..deps import owned_analysis, student
+from ..deps import owned_analysis, query, student
 
 router = APIRouter(prefix="/api", tags=["insights"])
 
@@ -76,7 +76,32 @@ def role_fit(u=Depends(student)):
     profile = json.loads(u["profile"])
     if not profile:
         raise HTTPException(422, "Save the master résumé first.")
-    return match.role_fit_breakdown(profile)
+    ranking = match.role_fit_breakdown(profile)
+    with engine.connect() as db:
+        results = query(db, "SELECT result FROM attempts WHERE student=:owner AND status='submitted' "
+                        "ORDER BY submitted, id", owner=u["id"]).scalars()
+        verified = verified_answers(results)
+    for role in ranking["recommendations"]:
+        requirements = role_pack(role["id"])["required"]
+        topics = {canonical(option) for group in requirements for option in group.split(" or ")}
+        role["verified_answers"] = {topic: verified[topic] for topic in sorted(topics & verified.keys())}
+    return ranking
+
+
+def verified_answers(results):
+    """Count first-seen, correctly answered technical questions on completed, on-time attempts."""
+    seen = set()
+    counts = {}
+    for raw in results:
+        attempt = json.loads(raw or "{}")
+        for row in attempt.get("review", []):
+            if row["id"] in seen or row["section"] != "technical":
+                continue
+            seen.add(row["id"])
+            if row["is_correct"] and not attempt.get("late"):
+                topic = canonical(row["topic"])
+                counts[topic] = counts.get(topic, 0) + 1
+    return counts
 
 
 @router.get("/profile/recommend-role")

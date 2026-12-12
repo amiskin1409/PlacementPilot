@@ -18,7 +18,7 @@ Raw points remain 1 for a named concrete project, education or work activity, 0.
 
 ## Readiness
 
-Readiness uses required keywords (45), preferred keywords (15), evidence (15), relevant projects (10) and résumé format (15). Relevant projects measure the percentage of target skills demonstrated in project excerpts.
+Readiness weights mandatory evidence at 55, preferred evidence at 15, required keyword coverage at 10, distinct relevant projects at 15 and résumé format at 5. Each distinct project with a demonstrated target skill contributes 50 project points, capped at 100. The top five roles are ordered by readiness. The full comparison retains keyword coverage for compatibility.
 
 Only components that apply are included. Each remaining weight is divided by the sum of the applicable weights, so an absent optional group cannot inflate or deflate the result. A missing required skill always stays in the denominator. When no requirement group exists, readiness is unavailable and the API returns `readiness: null` with `readiness_insufficient: true` rather than a fabricated zero. The breakdown reports both the original weight and the renormalised share.
 

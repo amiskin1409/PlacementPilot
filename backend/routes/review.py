@@ -31,7 +31,7 @@ CONTENT_ORDER = [
 def review_version():
     config = llm.settings()
     identity = (config["base"] + "|" + config["model"]).encode()
-    return [5, TAXONOMY["version"], config["provider"], hashlib.sha256(identity).hexdigest()[:16]]
+    return [6, TAXONOMY["version"], config["provider"], hashlib.sha256(identity).hexdigest()[:16]]
 
 
 def _role_name(snapshot: dict) -> str:

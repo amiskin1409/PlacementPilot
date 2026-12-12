@@ -185,6 +185,7 @@ def run():
         "detail": "Built a Kubernetes deployment for a Java service used by 2,000 users.",
     }))
     assert added["revision"] == 1
+    assert added["original"] == detail_analysis["original"], "Reviewed edits changed the source résumé"
     after_detail = check(client.get(f"/api/analyses/{detail_analysis['id']}/insights"))
     assert after_detail["required_score"] == 100 and after_detail["role_fit"] == 100
     assert "Kubernetes" in added["sections"]["projects"][-1]

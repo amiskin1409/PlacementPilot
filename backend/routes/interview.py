@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from .. import evidence, interview_rubrics, match
-from ..metrics import METRIC
+from ..metrics import measurements
 from ..catalog import role as role_pack
 from ..db import engine
 from ..deps import query, student
@@ -118,7 +118,7 @@ def drill_feedback(body: DrillAnswer, u=Depends(student)):
         ("Context", bool(re.search(r"\b(?:when|while|during|goal|problem|task|needed)\b", answer, re.I)),
          "Describe the situation and what you needed to achieve."),
         ("Action", bool(evidence.ACTION.search(answer)), "Explain one action you personally took."),
-        ("Outcome", bool(METRIC.search(answer) or re.search(r"\b(?:result|enabled|resolved|prevented)\b", answer, re.I)),
+        ("Outcome", bool(measurements(answer) or re.search(r"\b(?:result|enabled|resolved|prevented)\b", answer, re.I)),
          "Explain the observed outcome and how you checked it."),
     ]
     pack = role_pack(body.role)

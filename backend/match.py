@@ -11,7 +11,7 @@ import re
 from . import evidence
 from .catalog import RELATED, cached_skill_scan, skill_identity, category, distinct, mentions, related_credit, role as role_pack
 
-from .metrics import METRIC
+from .metrics import measurements
 FIRST_PERSON = re.compile(r"\b(i|me|my|mine)\b", re.I)
 
 
@@ -21,13 +21,14 @@ def profile_snapshot(profile: dict | None) -> dict:
         "sections": profile.get("sections", {}) or {},
         "decisions": profile.get("decisions", {}) or {},
         "original": profile.get("raw", "") or "",
+        "column_pages": profile.get("column_pages", []),
         "target": profile.get("target", {"required": [], "preferred": []}),
     }
 
 
 def _strength(exact: float, credit: float, excerpt: str) -> str:
     if exact >= 1:
-        return "strong" if METRIC.search(excerpt or "") else "demonstrated"
+        return "strong" if measurements(excerpt or "") else "demonstrated"
     if exact >= 0.5:
         return "claimed"
     if credit > 0:
@@ -35,13 +36,8 @@ def _strength(exact: float, credit: float, excerpt: str) -> str:
     return "missing"
 
 
-def _resume_text(snapshot: dict) -> str:
-    """The searchable text an ATS would read: the full upload plus decisions.
-
-    Section detection is best-effort, so keyword coverage deliberately uses
-    the complete résumé text. Otherwise a single missed heading (a two-column
-    PDF is a common cause) would make a real skill look absent.
-    """
+def reviewed_text(snapshot: dict) -> str:
+    """Search reviewed content, falling back to raw text for unsectioned imports."""
     sections = snapshot.get("sections", {}) or {}
     lines = [str(line) for values in sections.values() for line in (values or []) if str(line).strip()]
     notes = [
@@ -49,11 +45,14 @@ def _resume_text(snapshot: dict) -> str:
         for decision in (snapshot.get("decisions", {}) or {}).values()
         if decision.get("kind") == "confirmed" and decision.get("detail")
     ]
-    return "\n".join([snapshot.get("original", "") or "", *lines, *notes]).strip()
+    if not sections:
+        lines = [snapshot.get("original") or snapshot.get("raw") or ""]
+    return "\n".join([*lines, *notes]).strip()
 
 
 @cached_skill_scan
-def skill_rows(snapshot: dict, skills: list[str], assumptions: dict | None = None) -> list[dict]:
+def skill_rows(snapshot: dict, skills: list[str], assumptions: dict | None = None,
+               evidence_cache: dict | None = None) -> list[dict]:
     """Evaluate every target skill with keyword presence and evidence credit.
 
     ``present`` answers the ATS question ("does the résumé mention it?").
@@ -65,18 +64,25 @@ def skill_rows(snapshot: dict, skills: list[str], assumptions: dict | None = Non
         "decisions": snapshot.get("decisions", {}),
         "original": snapshot.get("original", ""),
     }
-    text = _resume_text(snapshot)
+    text = reviewed_text(snapshot)
     skills_section = (snapshot.get("sections", {}) or {}).get("skills", []) or []
     exact_points: dict[str, float] = {}
     records: dict[str, dict] = {}
+    cache = {} if evidence_cache is None else evidence_cache
+
+    def evaluate_once(skill):
+        if skill not in cache:
+            cache[skill] = evidence.evaluate(skill, snapshot)
+        return cache[skill]
+
     for skill in skills:
-        row = evidence.evaluate(skill, snapshot)
+        row = evaluate_once(skill)
         exact_points[skill] = row["points"]
         records[skill] = row
     for skill in skills:
         for neighbour in RELATED.get(skill, {}):
             if neighbour not in exact_points:
-                exact_points[neighbour] = evidence.evaluate(neighbour, snapshot)["points"]
+                exact_points[neighbour] = evaluate_once(neighbour)["points"]
     for skill, level in (assumptions or {}).items():
         exact_points[skill] = max(exact_points.get(skill, 0), 1 if level == "project" else 0.5)
         if skill in records:
@@ -146,14 +152,8 @@ def ats_checks(profile: dict, target: dict | None = None) -> dict:
     source_text = profile.get("raw", "") or ""
     sections = profile.get("sections", {}) or {}
     lines = [line.strip() for values in sections.values() for line in values if str(line).strip()]
-    # Search the full document, not only the lines the section parser kept.
-    notes = [
-        decision.get("detail", "")
-        for decision in (profile.get("decisions", {}) or {}).values()
-        if decision.get("kind") == "confirmed" and decision.get("detail")
-    ]
-    raw = "\n".join([source_text, *lines, *notes]).strip()
-    words = re.findall(r"[A-Za-z0-9+#.-]+", source_text or raw)
+    raw = reviewed_text(profile)
+    words = re.findall(r"[A-Za-z0-9+#.-]+", raw)
     format_checks: list[dict] = []
 
     def has(key: str) -> bool:
@@ -163,7 +163,8 @@ def ats_checks(profile: dict, target: dict | None = None) -> dict:
             weight: int = 1, value: float | None = None):
         item = {
             "key": key, "label": label, "pass": bool(ok), "detail": detail,
-            "fix": fix if not ok else "", "weight": weight, "group": group,
+            "fix": fix if not ok else "",
+            "weight": weight, "group": group,
         }
         if value is not None:
             item["value"] = value
@@ -178,7 +179,7 @@ def ats_checks(profile: dict, target: dict | None = None) -> dict:
         bool(re.search(r"(\+?\d[\d\s().-]{8,}\d)", raw)),
         "A phone number appears near the top.", "Add a reachable phone number.", 1)
     add("format", "links", "Portfolio or code link",
-        bool(re.search(r"github|gitlab|linkedin|portfolio|behance|leetcode", raw, re.I)),
+        evidence.has_portfolio_url(raw),
         "A GitHub, LinkedIn or portfolio link is present.",
         "Add a GitHub/LinkedIn link next to your email.", 2)
     add("format", "length", "Résumé length", 180 <= len(words) <= 950,
@@ -203,7 +204,7 @@ def ats_checks(profile: dict, target: dict | None = None) -> dict:
         f"{verbs} distinct action verbs found.", "Start bullets with verbs such as Built, Designed, Implemented.", 2)
     metric_lines = sum(
         1 for key in ("experience", "projects", "achievements") for line in sections.get(key, [])
-        if METRIC.search(line)
+        if measurements(line)
     )
     add("format", "metrics", "Measurable impact", metric_lines >= 3,
         f"{metric_lines} lines contain a number or measurable result.",
@@ -222,8 +223,10 @@ def ats_checks(profile: dict, target: dict | None = None) -> dict:
         "Remove repeated bullets or skills.", 1)
     risky = len(re.findall(r"[|\t]", source_text))
     indented = len(re.findall(r"^\s{4,}\S", source_text, re.M))
+    column_pages = profile.get("column_pages") or []
     add("format", "layout", "Simple layout",
-        risky <= 2 and indented <= 3,
+        not column_pages and risky <= 2 and indented <= 3,
+        f"Overlapping PDF columns detected on pages {column_pages}." if column_pages else
         f"{risky} pipe/tab character(s) and {indented} heavily indented line(s) found.",
         "Avoid tables and columns; use one column with plain bullets.", 2)
 
@@ -242,8 +245,22 @@ def ats_checks(profile: dict, target: dict | None = None) -> dict:
             weight, percentage)
 
     format_score = _ats_score(format_checks)
+    format_weight = sum(item["weight"] for item in format_checks)
+    for item in format_checks:
+        item["deducted_points"] = 0 if item["pass"] else round(100 * item["weight"] / format_weight, 2)
+        if not item["pass"] and item["key"] in {"contact", "phone", "links", "sections", "dates"}:
+            item["detail"] = {
+                "contact": "No email address found in the reviewed text.",
+                "phone": "No phone number detected in the reviewed text.",
+                "links": "No qualifying portfolio or profile URL detected.",
+                "sections": "One or more core sections are empty.",
+                "dates": "No recognised date range found.",
+            }[item["key"]]
     keyword_score = None
     if keyword_checks:
+        keyword_weight = sum(item["weight"] for item in keyword_checks)
+        for item in keyword_checks:
+            item["deducted_points"] = round((100 - item["value"]) * item["weight"] / keyword_weight, 2)
         keyword_score = round(sum(item["value"] * item["weight"] for item in keyword_checks)
                               / sum(item["weight"] for item in keyword_checks))
     return {
@@ -257,7 +274,8 @@ def ats_checks(profile: dict, target: dict | None = None) -> dict:
 
 
 @cached_skill_scan
-def insights(snapshot: dict, pack: dict | None = None, *, assumptions: dict | None = None) -> dict:
+def insights(snapshot: dict, pack: dict | None = None, *, assumptions: dict | None = None,
+             evidence_cache: dict | None = None) -> dict:
     snapshot = {**snapshot, "decisions": snapshot.get("decisions", {}), "original": snapshot.get("original", "")}
     target = snapshot.get("target", {}) or {}
     required = list(target.get("required", []))
@@ -271,7 +289,7 @@ def insights(snapshot: dict, pack: dict | None = None, *, assumptions: dict | No
         if not preferred:
             preferred = list(pack.get("preferred", []))
 
-    rows = skill_rows(snapshot, required + [s for s in preferred if s not in required], assumptions)
+    rows = skill_rows(snapshot, required + [s for s in preferred if s not in required], assumptions, evidence_cache)
     required_rows = [r for r in rows if r["skill"] in required]
     preferred_rows = [r for r in rows if r["skill"] in preferred and r["skill"] not in required]
 
@@ -294,6 +312,7 @@ def insights(snapshot: dict, pack: dict | None = None, *, assumptions: dict | No
     ats = ats_checks(
         {
             "raw": snapshot.get("original", ""),
+            "column_pages": snapshot.get("column_pages", []),
             "sections": snapshot.get("sections", {}),
             "decisions": snapshot.get("decisions", {}),
         },
@@ -305,9 +324,6 @@ def insights(snapshot: dict, pack: dict | None = None, *, assumptions: dict | No
     preferred_evidence = evidence_pct(preferred_rows)
     exact_required = round(100 * sum(r["exact"] for r in required_rows) / len(required_rows), 1) if required_rows else None
 
-    concrete = sum(1 for line in snapshot.get("sections", {}).get("projects", [])
-                   if evidence.concrete(line))
-    project_score = min(100, concrete * 25)
     evidence_score = round(100 * sum(r["credit"] for r in rows) / len(rows), 1) if rows else 0
     # Use the available target groups. An omitted group carries no penalty.
     weighted = [(score, weight) for score, weight in ((required_score, 3), (preferred_score, 1))
@@ -316,14 +332,13 @@ def insights(snapshot: dict, pack: dict | None = None, *, assumptions: dict | No
                      sum(weight for _, weight in weighted))), 1) if weighted else 0
 
     projects = project_evidence(snapshot, [row["skill"] for row in rows])
-    relevant = {edge["skill"] for project in projects for edge in project["evidence"]
-                if edge["kind"] == "demonstrated"}
-    relevant.update(row["skill"] for row in rows if (assumptions or {}).get(row["skill"]) == "project")
-    relevant_score = round(100 * len(relevant) / len(rows), 1) if rows else None
+    demonstrated_projects = {project["title"].casefold() for project in projects
+                             if any(edge["kind"] == "demonstrated" for edge in project["evidence"])}
+    project_score = min(100, len(demonstrated_projects) * 50)
     components = [
-        ("Required keywords", required_score, 45), ("Preferred keywords", preferred_score, 15),
-        ("Skill evidence", evidence_score, 15), ("Relevant projects", relevant_score, 10),
-        ("Résumé format", ats["format_score"], 15),
+        ("Mandatory evidence", required_evidence, 55), ("Preferred evidence", preferred_evidence, 15),
+        ("Required keywords", required_score, 10), ("Relevant projects", project_score, 15),
+        ("Résumé format", ats["format_score"], 5),
     ]
     # Only components that apply are included. Normalised weight = original
     # weight / sum of applicable weights, so an absent optional group cannot
@@ -334,7 +349,7 @@ def insights(snapshot: dict, pack: dict | None = None, *, assumptions: dict | No
                   "weight": round(weight / weight_sum, 4)}
                  for label, value, weight in components if rows and value is not None]
     readiness = round(max(0.0, min(100.0, sum(item["score"] * item["weight"] for item in breakdown))), 1) if breakdown else None
-    unknown = sorted({row["skill"] for row in rows if row["identity"]["status"] == "provisional"})
+    unknown = sorted({row["skill"] for row in rows if row["identity"]["status"] == "provisional" and " or " not in row["skill"].lower()})
     alternatives = [row["skill"] for row in rows if " or " in row["skill"].lower()]
 
     strengths = sorted(
@@ -343,7 +358,7 @@ def insights(snapshot: dict, pack: dict | None = None, *, assumptions: dict | No
     )
     gaps = sorted(
         [r for r in rows if not r["present"] or r["credit"] < 0.75],
-        key=lambda r: (0 if r["present"] else 1, 0 if r["skill"] in required else 1, r["credit"]),
+        key=lambda r: (0 if r["skill"] in required else 1, 0 if not r["present"] else 1, r["credit"]),
     )
     next_actions = []
     missing_required = [r["skill"] for r in rows if r["skill"] in required and not r["present"]]
@@ -424,14 +439,14 @@ def job_fit(profile: dict, job: dict) -> dict:
     }
 
 
-def role_fit(profile: dict, role_id: str) -> dict:
+def role_fit(profile: dict, role_id: str, *, evidence_cache: dict | None = None) -> dict:
     pack = role_pack(role_id)
     snapshot = profile_snapshot(profile)
     snapshot["target"] = {
         "required": pack.get("required", []) if pack else [],
         "preferred": pack.get("preferred", []) if pack else [],
     }
-    return insights(snapshot, pack)
+    return insights(snapshot, pack, evidence_cache=evidence_cache)
 
 
 def _fit_band(score: float) -> str:
@@ -454,8 +469,9 @@ def role_fit_breakdown(profile: dict) -> dict:
     from .catalog import roles
 
     results = []
+    evidence_cache = {}
     for rid, pack in roles().items():
-        insight = role_fit(profile, rid)
+        insight = role_fit(profile, rid, evidence_cache=evidence_cache)
         demonstrated = [r["skill"] for r in insight["rows"] if r["skill"] in pack["required"] and r["exact"] == 1]
         missing = [r["skill"] for r in insight["rows"] if r["skill"] in pack["required"] and not r["present"]]
         results.append(
@@ -467,6 +483,8 @@ def role_fit_breakdown(profile: dict) -> dict:
                 "band": _fit_band(insight["role_fit"]),
                 "demonstrated_required": demonstrated,
                 "missing_required": missing,
+                "explanation": (f"{len(demonstrated)} of {len(pack['required'])} mandatory requirements demonstrated. "
+                                f"{len(missing)} mandatory requirements missing."),
                 "readiness": insight["readiness"],
                 "required_score": insight["required_score"],
                 "preferred_score": insight["preferred_score"],
@@ -491,11 +509,12 @@ def role_fit_breakdown(profile: dict) -> dict:
             choice = max(options, key=lambda r: (r["readiness"], len(r["demonstrated_required"])))
             paths.append({"kind": kind, "role": choice["id"], "name": choice["name"],
                           "demonstrated": choice["demonstrated_required"], "missing": choice["missing_required"]})
-    return {"best": results[0] if results else None, "roles": results, "paths": paths}
+    recommendations = sorted(results, key=lambda r: (-r["readiness"], len(r["missing_required"]), r["id"]))[:5]
+    return {"recommendations": recommendations, "best": results[0] if results else None, "roles": results, "paths": paths}
 
 
 def recommend_role(profile: dict) -> dict | None:
-    best = role_fit_breakdown(profile)["best"] if profile else None
+    best = role_fit_breakdown(profile)["recommendations"][0] if profile else None
     if not best:
         return None
     return {"id": best["id"], "name": best["name"], "fit": best["fit"]}

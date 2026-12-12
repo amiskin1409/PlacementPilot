@@ -39,7 +39,7 @@
   "full-stack-developer": {
     "name": "Full Stack Developer",
     "summary": "End-to-end product roles that combine a frontend framework, an API, a database and deployment basics.",
-    "required": ["JavaScript", "React", "Node.js", "SQL", "Git"],
+    "required": ["JavaScript or TypeScript", "React or Vue or Angular", "Node.js or FastAPI or Django or Spring Boot", "SQL or MongoDB", "Git"],
     "preferred": ["TypeScript", "REST APIs", "PostgreSQL", "Docker", "AWS", "Testing"],
     "keywords": ["full stack", "fullstack", "mern", "product engineer"],
     "interviewTopics": ["JavaScript", "React", "Node.js", "SQL", "REST", "System Design", "Projects"],
@@ -131,14 +131,14 @@
   },
   "backend-developer": {
     "name": "Backend Developer",
-    "summary": "Handle concurrent bookings and verify that a room cannot be reserved twice.",
+    "summary": "Build and test service APIs, model data and handle concurrent requests.",
     "required": [
       "REST APIs",
       "Database Design",
       "Testing"
     ],
     "preferred": [
-      "FastAPI",
+      "FastAPI or Django or Spring Boot or Node.js",
       "Redis",
       "Docker"
     ],
@@ -159,7 +159,7 @@
           "Testing",
           "FastAPI"
         ],
-        "brief": "Handle concurrent bookings and verify that a room cannot be reserved twice."
+        "brief": "Build and test service APIs, model data and handle concurrent requests."
       }
     ]
   },

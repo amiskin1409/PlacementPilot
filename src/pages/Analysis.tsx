@@ -370,7 +370,7 @@ export default function AnalysisPage({
               ATS-style checklist {insight.ats.score}%
             </p>
             <p className="fine-print">
-              Fit is the share of the target’s skills found in your full résumé text
+              Fit is the share of the target’s skills found in your reviewed résumé text
               (required skills count 3× more than preferred). Evidence coverage is
               stricter: it only counts skills with a concrete project or experience
               bullet. A commercial ATS uses private rules, so its number can differ.
@@ -457,7 +457,7 @@ export default function AnalysisPage({
 
           <Panel title="Keyword match, line by line" eyebrow="WHY THIS PERCENTAGE">
             <p className="muted">
-              Every target skill is checked against the full résumé text. A skill
+              Every target skill is checked against the reviewed résumé text. A skill
               listed in your skills section counts here even if it is not repeated
               in a project. Open Evidence to add a concrete activity.
             </p>
@@ -591,6 +591,7 @@ export default function AnalysisPage({
                       <span aria-hidden="true">{check.pass ? '✓' : '○'}</span>
                       <span>
                         <strong>{check.label}</strong><br />{check.detail}
+                        {!check.pass && check.deducted_points != null && <small> · {check.deducted_points} points deducted from this group</small>}
                         {!check.pass && check.fix ? <><br /><em>Fix: {check.fix}</em></> : null}
                       </span>
                     </div>

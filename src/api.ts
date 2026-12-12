@@ -1,6 +1,6 @@
 export type Fields = Record<string, string[]>
 
-export type Profile = { raw: string; sections: Fields }
+export type Profile = { column_pages?: number[]; raw: string; sections: Fields }
 
 export type Workspace = {
   email: string
@@ -84,6 +84,7 @@ export type ATSCheck = {
   weight: number
   group?: 'format' | 'keyword'
   fix?: string
+  deducted_points?: number
   value?: number
 }
 export type ATSGroup = { score: number; checks: ATSCheck[] }
@@ -122,6 +123,10 @@ export type Insights = {
 }
 
 export type RoleFit = {
+  readiness: number
+  explanation: string
+  missing_required: string[]
+  verified_answers?: Record<string, number>
   id: string
   name: string
   summary: string
@@ -137,7 +142,7 @@ export type RoleFit = {
   gaps: string[]
   weak: string[]
 }
-export type RoleFitList = { best: RoleFit | null; roles: RoleFit[]; paths: { kind: string; role: string; name: string; demonstrated: string[]; missing: string[] }[] }
+export type RoleFitList = { recommendations?: RoleFit[]; best: RoleFit | null; roles: RoleFit[]; paths: { kind: string; role: string; name: string; demonstrated: string[]; missing: string[] }[] }
 
 export type ReviewPoint = { title: string; detail: string; evidence?: string }
 export type ReviewMinus = { title: string; detail: string; severity: 'high' | 'medium' | 'low' }
@@ -379,7 +384,23 @@ export type Dashboard = {
 export type AIStatus = { enabled: boolean; provider: string; model: string }
 export type AIPolish = { provider: string; suggestions: { before: string; after: string; note: string; changed: boolean }[] }
 
-export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+const pendingReads = new Map<string, Promise<unknown>>()
+
+export function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  if (method !== 'GET') {
+    pendingReads.clear()
+    return request<T>(path, method, body)
+  }
+  const existing = pendingReads.get(path)
+  if (existing) return existing as Promise<T>
+  const pending = request<T>(path, method, body).finally(() => {
+    if (pendingReads.get(path) === pending) pendingReads.delete(path)
+  })
+  pendingReads.set(path, pending)
+  return pending
+}
+
+async function request<T>(path: string, method: string, body?: unknown): Promise<T> {
   const multipart = body instanceof FormData
   const response = await fetch('/api/' + path, {
     method,
