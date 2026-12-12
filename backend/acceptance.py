@@ -112,7 +112,8 @@ def run():
         columns.drawString(x, y, line)
     columns.save()
     parsed = check(a.post("/api/upload", files={"file": ("sidebar.pdf", buf.getvalue())}))
-    assert parsed["sections"]["summary"] == ["Synthetic Applicant"]
+    assert parsed["sections"]["header"] == ["Synthetic Applicant"]
+    assert parsed["sections"]["summary"] == []
     assert parsed["sections"]["skills"] == ["SQL", "Git"]
     assert parsed["sections"]["projects"] == ["Campus tracker", "Built a Python tracker for a library."]
     free_form = check(a.post("/api/parse/target", json={"raw": "Python is required, but Docker is a plus."}))

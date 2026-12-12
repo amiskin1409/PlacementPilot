@@ -224,6 +224,7 @@ export function FieldEditor({ fields, onChange }: { fields: Fields; onChange: (f
           <span>{key}</span>
           <textarea
             aria-label={key}
+            placeholder={key === 'experience' ? 'No professional experience listed.' : undefined}
             rows={key === 'summary' ? 3 : 4}
             value={lines.join('\n')}
             onChange={(event) => onChange({ ...fields, [key]: event.target.value.split('\n') })}
@@ -233,6 +234,21 @@ export function FieldEditor({ fields, onChange }: { fields: Fields; onChange: (f
       ))}
     </div>
   )
+}
+
+const mandatoryLabels = {
+  demonstrated: 'Demonstrated', associated: 'Project or experience association',
+  academic_or_listed: 'Academic or listed', verify: 'Requires verification · indirect evidence',
+  missing: 'Missing',
+} as const
+
+export function MandatoryBreakdown({ groups }: { groups: import('./api').MandatoryStates }) {
+  return <section><h4>Mandatory requirements</h4>
+    <p>Awaiting verification: {groups.associated.length + groups.academic_or_listed.length + groups.verify.length}</p>
+    <ul>{(Object.keys(mandatoryLabels) as (keyof typeof mandatoryLabels)[]).map(key =>
+      <li key={key}><strong>{mandatoryLabels[key]} ({groups[key].length})</strong> · {groups[key].join(', ') || 'None'}</li>
+    )}</ul>
+  </section>
 }
 
 export function StrengthTag({ strength }: { strength: string }) {

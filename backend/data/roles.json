@@ -2,8 +2,9 @@
   "software-engineer": {
     "name": "Software Engineer",
     "summary": "General software engineering roles that test DSA, core CS, one language and the ability to ship working features.",
-    "required": ["Data Structures", "Algorithms", "OOP", "DBMS", "SQL", "Git"],
-    "preferred": ["System Design", "REST APIs", "Operating Systems", "Computer Networks", "Docker", "Linux", "Testing"],
+    "required": ["Java or Python or C++ or JavaScript or C# or Go", "Data Structures", "Algorithms", "Testing", "Git"],
+    "projectFocus": ["Java or Python or C++ or JavaScript or C# or Go", "Data Structures", "Algorithms", "Testing"],
+    "preferred": ["OOP", "SQL", "DBMS", "System Design", "REST APIs", "Operating Systems", "Computer Networks", "Docker", "Linux"],
     "keywords": ["software engineer", "sde", "sde-1", "graduate engineer", "associate engineer"],
     "interviewTopics": ["DSA", "DBMS", "Operating Systems", "Computer Networks", "OOP", "Projects", "Behavioural"],
     "projectIdeas": [
@@ -16,6 +17,7 @@
     "name": "Java Backend Engineer",
     "summary": "Service-side roles focused on Java, Spring Boot, REST APIs, SQL and testable application design.",
     "required": ["Java", "SQL", "REST APIs", "Spring Boot"],
+    "projectFocus": ["REST APIs", "Spring Boot"],
     "preferred": ["Git", "Hibernate", "JUnit", "Maven", "PostgreSQL", "Docker", "Microservices"],
     "keywords": ["java developer", "backend engineer", "java backend", "spring boot developer"],
     "interviewTopics": ["Java", "Spring Boot", "SQL", "REST", "DBMS", "OOP", "Projects"],
@@ -27,7 +29,8 @@
   "frontend-developer": {
     "name": "Frontend Developer",
     "summary": "Product-facing roles focused on JavaScript, a component framework, accessibility and performance.",
-    "required": ["JavaScript", "HTML", "CSS", "React", "Git"],
+    "required": ["JavaScript", "HTML", "CSS", "React or Vue or Angular", "Git"],
+    "projectFocus": ["HTML", "CSS", "React or Vue or Angular"],
     "preferred": ["TypeScript", "REST APIs", "Tailwind CSS", "Testing", "UI/UX", "Next.js"],
     "keywords": ["frontend", "front-end", "ui developer", "react developer"],
     "interviewTopics": ["JavaScript", "React", "CSS", "Browser APIs", "Projects", "Accessibility"],
@@ -40,7 +43,8 @@
     "name": "Full Stack Developer",
     "summary": "End-to-end product roles that combine a frontend framework, an API, a database and deployment basics.",
     "required": ["JavaScript or TypeScript", "React or Vue or Angular", "Node.js or FastAPI or Django or Spring Boot", "SQL or MongoDB", "Git"],
-    "preferred": ["TypeScript", "REST APIs", "PostgreSQL", "Docker", "AWS", "Testing"],
+    "projectFocus": ["React or Vue or Angular", "Node.js or FastAPI or Django or Spring Boot"],
+    "preferred": ["REST APIs", "PostgreSQL", "Docker", "AWS", "Testing"],
     "keywords": ["full stack", "fullstack", "mern", "product engineer"],
     "interviewTopics": ["JavaScript", "React", "Node.js", "SQL", "REST", "System Design", "Projects"],
     "projectIdeas": [
@@ -52,7 +56,8 @@
     "name": "Data Analyst",
     "summary": "Analytics roles focused on SQL, spreadsheets, visualisation and communicating findings clearly.",
     "required": ["SQL", "Excel", "Data Analysis", "Data Visualization"],
-    "preferred": ["Python", "Pandas", "Power BI", "Tableau", "Statistics", "Communication"],
+    "projectFocus": ["Data Analysis", "Data Visualization"],
+    "preferred": ["Python", "Pandas", "Power BI or Tableau", "Statistics", "Communication"],
     "keywords": ["data analyst", "business analyst", "analytics", "mis executive"],
     "interviewTopics": ["SQL", "Excel", "Statistics", "Case study", "Data cleaning", "Communication"],
     "projectIdeas": [
@@ -64,6 +69,7 @@
     "name": "Data Scientist",
     "summary": "Modelling roles that combine Python, statistics, machine learning and clear experiment reporting.",
     "required": ["Python", "Statistics", "Machine Learning", "Pandas"],
+    "projectFocus": ["Machine Learning"],
     "preferred": ["SQL", "NumPy", "Data Visualization", "Deep Learning", "Communication"],
     "keywords": ["data scientist", "ml engineer", "machine learning", "applied scientist"],
     "interviewTopics": ["Python", "Statistics", "Machine Learning", "SQL", "Case study", "Projects"],
@@ -75,8 +81,9 @@
   "ml-engineer": {
     "name": "ML Engineer",
     "summary": "Engineering roles that take models from notebook to production using Python, data pipelines, containers and reliable evaluation.",
-    "required": ["Python", "Machine Learning", "SQL", "Docker"],
-    "preferred": ["Pandas", "NumPy", "Deep Learning", "AWS", "Data Engineering", "Git"],
+    "required": ["Python", "Model Training", "Data Preprocessing", "Model Evaluation"],
+    "projectFocus": ["Model Training", "Data Preprocessing", "Model Evaluation"],
+    "preferred": ["SQL", "Docker", "Pandas", "NumPy", "Deep Learning", "Data Engineering", "Git"],
     "keywords": ["ml engineer", "machine learning engineer", "mlops", "ai engineer"],
     "interviewTopics": ["Python", "Machine Learning", "SQL", "System Design", "Docker", "Projects"],
     "projectIdeas": [
@@ -88,6 +95,7 @@
     "name": "DevOps Engineer",
     "summary": "Platform roles focused on Linux, containers, CI/CD and repeatable, reliable deployments.",
     "required": ["Linux", "Docker", "CI/CD", "Git"],
+    "projectFocus": ["Docker", "CI/CD"],
     "preferred": ["Kubernetes", "AWS", "Terraform", "Python", "System Design", "Testing"],
     "keywords": ["devops", "platform engineer", "site reliability", "sre", "cloud engineer"],
     "interviewTopics": ["Linux", "Docker", "CI/CD", "Kubernetes", "Networking", "Projects"],
@@ -100,6 +108,7 @@
     "name": "QA Engineer",
     "summary": "Quality roles that combine test design, automation, SQL and clear defect reporting.",
     "required": ["Testing", "SQL", "Git", "Debugging"],
+    "projectFocus": ["Testing", "Debugging"],
     "preferred": ["Selenium", "Python", "REST APIs", "Agile", "Communication", "JUnit"],
     "keywords": ["qa engineer", "test engineer", "quality assurance", "sdet", "automation tester"],
     "interviewTopics": ["Testing", "SQL", "Debugging", "REST", "Automation", "Projects"],
@@ -112,7 +121,8 @@
     "name": "Business Analyst",
     "summary": "Analyst roles that turn data into decisions using SQL, spreadsheets, visualisation and clear communication.",
     "required": ["SQL", "Excel", "Data Analysis", "Communication"],
-    "preferred": ["Power BI", "Tableau", "Statistics", "Agile", "Problem Solving", "Data Visualization"],
+    "projectFocus": ["Data Analysis", "Communication"],
+    "preferred": ["Power BI or Tableau", "Statistics", "Agile", "Problem Solving", "Data Visualization"],
     "keywords": ["business analyst", "product analyst", "mis analyst", "insights analyst"],
     "interviewTopics": ["SQL", "Excel", "Statistics", "Case study", "Stakeholders", "Communication"],
     "projectIdeas": [
@@ -124,6 +134,7 @@
     "name": "Generative AI Engineer",
     "summary": "Build retrieval and generation workflows and evaluate their output against source material.",
     "required": ["Python", "Retrieval-Augmented Generation", "Embeddings", "LLM Evaluation"],
+    "projectFocus": ["Retrieval-Augmented Generation", "LLM Evaluation"],
     "preferred": ["FastAPI", "FAISS", "LangChain", "LangGraph", "Docker"],
     "keywords": ["generative ai", "rag engineer", "llm engineer"],
     "interviewTopics": ["Chunking", "Retrieval evaluation", "Grounding", "Provider failures"],
@@ -132,16 +143,9 @@
   "backend-developer": {
     "name": "Backend Developer",
     "summary": "Build and test service APIs, model data and handle concurrent requests.",
-    "required": [
-      "REST APIs",
-      "Database Design",
-      "Testing"
-    ],
-    "preferred": [
-      "FastAPI or Django or Spring Boot or Node.js",
-      "Redis",
-      "Docker"
-    ],
+    "required": ["REST APIs", "Database Design", "Testing", "FastAPI or Django or Spring Boot or Node.js"],
+    "projectFocus": ["REST APIs", "Database Design", "FastAPI or Django or Spring Boot or Node.js"],
+    "preferred": ["Redis", "Docker"],
     "keywords": [
       "backend developer"
     ],
@@ -171,6 +175,7 @@
       "Testing",
       "Git"
     ],
+    "projectFocus": ["Python"],
     "preferred": [
       "FastAPI",
       "SQL",
@@ -200,16 +205,9 @@
   "mobile-developer": {
     "name": "Mobile Developer",
     "summary": "Persist reading progress and reconcile it when connectivity returns.",
-    "required": [
-      "Mobile Application Architecture",
-      "Testing",
-      "Git"
-    ],
-    "preferred": [
-      "Flutter",
-      "React Native",
-      "Swift"
-    ],
+    "required": ["Mobile Application Architecture", "Testing", "Flutter or React Native or Swift or Kotlin"],
+    "projectFocus": ["Mobile Application Architecture", "Flutter or React Native or Swift or Kotlin"],
+    "preferred": ["Git"],
     "keywords": [
       "mobile developer"
     ],
@@ -239,6 +237,7 @@
       "Kotlin",
       "Mobile Application Architecture"
     ],
+    "projectFocus": ["Android", "Mobile Application Architecture"],
     "preferred": [
       "Jetpack Compose",
       "SQLite",
@@ -273,6 +272,7 @@
       "Machine Learning",
       "Model Evaluation"
     ],
+    "projectFocus": ["Machine Learning", "Model Evaluation"],
     "preferred": [
       "PyTorch",
       "FastAPI",
@@ -302,16 +302,9 @@
   "applied-ai-engineer": {
     "name": "Applied AI Engineer",
     "summary": "Compare a classifier with routing rules and review incorrectly assigned tickets.",
-    "required": [
-      "Python",
-      "Model Evaluation",
-      "API Design"
-    ],
-    "preferred": [
-      "Machine Learning",
-      "FastAPI",
-      "Model Monitoring"
-    ],
+    "required": ["Python", "Machine Learning or Large Language Models", "Model Evaluation", "Model Serving or API Design"],
+    "projectFocus": ["Machine Learning or Large Language Models", "Model Evaluation", "Model Serving"],
+    "preferred": ["FastAPI", "Model Monitoring"],
     "keywords": [
       "applied ai engineer"
     ],
@@ -341,6 +334,7 @@
       "Tool Calling",
       "Agent Orchestration"
     ],
+    "projectFocus": ["Tool Calling", "Agent Orchestration"],
     "preferred": [
       "LangGraph",
       "Agent Evaluation",
@@ -375,6 +369,7 @@
       "Large Language Models",
       "LLM Evaluation"
     ],
+    "projectFocus": ["Large Language Models", "LLM Evaluation"],
     "preferred": [
       "Fine-Tuning",
       "Quantization",
@@ -409,6 +404,7 @@
       "Retrieval-Augmented Generation",
       "Embeddings"
     ],
+    "projectFocus": ["Retrieval-Augmented Generation", "Embeddings"],
     "preferred": [
       "FAISS",
       "Reranking",
@@ -443,6 +439,7 @@
       "Statistics",
       "Model Evaluation"
     ],
+    "projectFocus": ["Statistics", "Model Evaluation"],
     "preferred": [
       "PyTorch",
       "Experiment Tracking",
@@ -477,6 +474,7 @@
       "NLP",
       "Model Evaluation"
     ],
+    "projectFocus": ["NLP", "Model Evaluation"],
     "preferred": [
       "Transformers",
       "spaCy",
@@ -511,6 +509,7 @@
       "Computer Vision",
       "Model Evaluation"
     ],
+    "projectFocus": ["Computer Vision", "Model Evaluation"],
     "preferred": [
       "OpenCV",
       "PyTorch",
@@ -545,6 +544,7 @@
       "ETL",
       "Data Pipelines"
     ],
+    "projectFocus": ["ETL", "Data Pipelines"],
     "preferred": [
       "Kafka",
       "Airflow",
@@ -579,6 +579,7 @@
       "Data Warehousing",
       "Data Modeling"
     ],
+    "projectFocus": ["Data Warehousing", "Data Modeling"],
     "preferred": [
       "dbt",
       "Snowflake",
@@ -613,6 +614,7 @@
       "Model Monitoring",
       "Python"
     ],
+    "projectFocus": ["Model Deployment", "Model Monitoring"],
     "preferred": [
       "MLflow",
       "Docker",
@@ -647,6 +649,7 @@
       "LLM Evaluation",
       "LLM Observability"
     ],
+    "projectFocus": ["Model Serving", "LLM Evaluation", "LLM Observability"],
     "preferred": [
       "vLLM",
       "Docker",
@@ -676,16 +679,9 @@
   "cloud-engineer": {
     "name": "Cloud Engineer",
     "summary": "Document permissions and validate the infrastructure configuration locally.",
-    "required": [
-      "Cloud Networking",
-      "IAM",
-      "Terraform"
-    ],
-    "preferred": [
-      "AWS",
-      "Terraform",
-      "Linux"
-    ],
+    "required": ["Cloud Networking", "IAM", "AWS or Azure or GCP"],
+    "projectFocus": ["Cloud Networking", "IAM"],
+    "preferred": ["Terraform", "Linux"],
     "keywords": [
       "cloud engineer"
     ],
@@ -715,6 +711,7 @@
       "Monitoring",
       "Distributed Systems"
     ],
+    "projectFocus": ["Monitoring", "Distributed Systems"],
     "preferred": [
       "Prometheus",
       "Grafana",
@@ -749,6 +746,7 @@
       "SIEM",
       "Threat Modeling"
     ],
+    "projectFocus": ["Network Security", "SIEM", "Threat Modeling"],
     "preferred": [
       "Wireshark",
       "Python",
@@ -783,6 +781,7 @@
       "Authentication",
       "Authorization"
     ],
+    "projectFocus": ["Secure Coding", "Authentication", "Authorization"],
     "preferred": [
       "Threat Modeling",
       "OWASP",
@@ -817,11 +816,8 @@
       "API Testing",
       "Regression Testing"
     ],
-    "preferred": [
-      "Playwright",
-      "Selenium",
-      "CI/CD"
-    ],
+    "projectFocus": ["API Testing", "Regression Testing"],
+    "preferred": ["Playwright or Selenium", "CI/CD"],
     "keywords": [
       "automation test engineer"
     ],
@@ -851,6 +847,7 @@
       "Database Design",
       "Transactions"
     ],
+    "projectFocus": ["Database Design", "Transactions"],
     "preferred": [
       "PostgreSQL",
       "Indexing",
@@ -885,6 +882,7 @@
       "Microcontrollers",
       "Memory Management"
     ],
+    "projectFocus": ["Embedded C", "Microcontrollers"],
     "preferred": [
       "ARM",
       "FreeRTOS",
@@ -919,6 +917,7 @@
       "MQTT",
       "Sensors"
     ],
+    "projectFocus": ["MQTT", "Sensors"],
     "preferred": [
       "ESP32",
       "Python",
@@ -953,6 +952,7 @@
       "SQL",
       "A/B Testing"
     ],
+    "projectFocus": ["Product Analytics", "A/B Testing"],
     "preferred": [
       "Statistics",
       "Data Visualization",
@@ -987,6 +987,7 @@
       "Wireframing",
       "Prototyping"
     ],
+    "projectFocus": ["User Research", "Wireframing", "Prototyping"],
     "preferred": [
       "Figma",
       "Accessibility",

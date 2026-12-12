@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 4,
   "skills": [
     {
       "name": "Java",
@@ -417,7 +417,7 @@
         "docker",
         "containerization"
       ],
-      "category": "tools",
+      "category": "devops",
       "related": {
         "Linux": 0.15
       },
@@ -429,7 +429,7 @@
         "kubernetes",
         "k8s"
       ],
-      "category": "tools",
+      "category": "devops",
       "related": {
         "Docker": 0.35,
         "Linux": 0.15
@@ -645,7 +645,7 @@
         "Python": 0.2,
         "Statistics": 0.2,
         "Data Analysis": 0.15,
-        "Scikit-learn": 0.4
+        "scikit-learn": 0.4
       },
       "id": "machine-learning"
     },
@@ -921,7 +921,7 @@
       "aliases": [
         "figma"
       ],
-      "category": "frontend",
+      "category": "design_tools",
       "related": {},
       "id": "figma"
     },
@@ -1348,7 +1348,9 @@
     {
       "name": "Database Design",
       "aliases": [
-        "database design"
+        "database design",
+        "schema design",
+        "database schema design"
       ],
       "category": "database",
       "related": {},
@@ -1366,7 +1368,11 @@
     {
       "name": "Transactions",
       "aliases": [
-        "transactions"
+        "transactions",
+        "database transaction management",
+        "transaction management",
+        "database transactions",
+        "acid transactions"
       ],
       "category": "database",
       "related": {},
@@ -1375,7 +1381,9 @@
     {
       "name": "Query Optimization",
       "aliases": [
-        "query optimization"
+        "query optimization",
+        "query optimisation",
+        "query tuning"
       ],
       "category": "database",
       "related": {},
@@ -1441,7 +1449,8 @@
     {
       "name": "Model Evaluation",
       "aliases": [
-        "model evaluation"
+        "model evaluation",
+        "model assessment"
       ],
       "category": "ai",
       "related": {},
@@ -3374,6 +3383,22 @@
       "id": "google-colab"
     },
     {
+      "name": "IntelliJ IDEA",
+      "id": "intellij-idea",
+      "category": "tools",
+      "aliases": [
+        "IntelliJ"
+      ],
+      "related": {}
+    },
+    {
+      "name": "Arduino IDE",
+      "id": "arduino-ide",
+      "category": "tools",
+      "aliases": [],
+      "related": {}
+    },
+    {
       "name": "VS Code",
       "aliases": [
         "vs code"
@@ -3419,8 +3444,8 @@
       "id": "tensorflow"
     },
     {
-      "name": "Scikit-learn",
-      "category": "data",
+      "name": "scikit-learn",
+      "category": "ai_frameworks",
       "aliases": [
         "scikit-learn",
         "scikit learn",
@@ -3578,6 +3603,35 @@
       "related": {
         "Communication": 0.3
       }
+    },
+    {
+      "name": "Data Preprocessing",
+      "id": "data-preprocessing",
+      "related": {},
+      "aliases": [
+        "data pre-processing",
+        "preprocessing data"
+      ],
+      "category": "ai"
+    },
+    {
+      "name": "Model Training",
+      "id": "model-training",
+      "related": {},
+      "aliases": [
+        "training models",
+        "trained models"
+      ],
+      "category": "ai"
+    },
+    {
+      "name": "Supervised Learning",
+      "id": "supervised-learning",
+      "related": {},
+      "aliases": [
+        "supervised machine learning"
+      ],
+      "category": "ml"
     }
   ]
 }

@@ -102,7 +102,7 @@ def dashboard(u=Depends(student)):
         )
     analyses.sort(key=lambda item: item["role_fit"], reverse=True)
 
-    recommendation = match.recommend_role(profile) if profile else None
+    recommendation = match.recommend_role(profile, u["id"]) if profile else None
     recommended_pack = role_pack(recommendation["id"]) if recommendation else None
     profile_fit = recommendation["fit"] if recommendation else 0
 

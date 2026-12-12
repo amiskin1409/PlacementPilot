@@ -22,7 +22,7 @@ def run():
         from .serve import app
 
         with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
+            sock.bind(("127.0.0.1", int(os.getenv("PLACEMENT_SMOKE_PORT", "0"))))
             base = f"http://127.0.0.1:{sock.getsockname()[1]}"
             server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
             worker = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
@@ -88,6 +88,28 @@ def run():
                     page.get_by_role("button", name="Add to projects", exact=True).click()
                     page.get_by_role("button", name="Save résumé and choose target").click()
                     page.get_by_text("Top five roles by readiness").wait_for()
+                    ranking = page.request.get("/api/profile/role-fit").json()
+                    best = ranking["best"]
+                    page.get_by_text("Top five roles by readiness", exact=True).click()
+                    page.get_by_role("heading", name=f"{best['name']} · {best['readiness']:g}% readiness").wait_for()
+                    compare = page.get_by_text("Compare all 37 roles", exact=True)
+                    compare.focus()
+                    page.keyboard.press("Enter")
+                    page.get_by_label("Search roles").fill(best["name"])
+                    card = page.locator(".fit-card").first
+                    assert best["name"] in card.inner_text()
+                    assert f'{best["readiness"]:g}% readiness' in card.inner_text()
+                    page.get_by_label("Readiness band").select_option(best["band"])
+                    page.set_viewport_size({"width": 390, "height": 844})
+                    card.get_by_text(f"Evidence and next steps for {best['name']}").click()
+                    excerpt = card.locator("blockquote").first
+                    excerpt.wait_for()
+                    excerpt.evaluate("(node) => node.textContent = 'Synthetic implementation detail '.repeat(15) + 'x'.repeat(250)")
+                    for width in (390, 1280):
+                        page.set_viewport_size({"width": width, "height": 844})
+                        assert excerpt.evaluate("node => node.scrollWidth <= node.clientWidth")
+                        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                    page.set_viewport_size({"width": 1280, "height": 820})
                     saved_profile = page.request.get("/api/workspace").json()["profile"]
                     assert saved_profile["raw"] == DEMO_RESUMES[0]
                     assert "Built a synthetic testing tool for the library." in saved_profile["sections"]["projects"]

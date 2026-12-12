@@ -18,7 +18,7 @@ CASES = [
     ("beginner", "Portfolio: https://github.com/python/aws", ["Git", "Python", "AWS"], []),
     ("emerging", "Stack: NimbusWidget", ["NimbusWidget", "Java"], ["NimbusWidget"]),
     ("unusual layout", "TECHNICAL EXPERTISE: JS, K8s", ["JavaScript", "Kubernetes", "Java"], ["JavaScript", "Kubernetes"]),
-    ("typos", "Database: SQLlite, postgresSQL", ["SQL", "PostgreSQL", "SQLite"], ["SQL", "PostgreSQL", "SQLite"]),
+    ("typos", "Database: SQLlite, postgresSQL", ["SQL", "PostgreSQL", "SQLite"], ["PostgreSQL", "SQLite"]),
     ("nosql", "Used NoSQL stores for sessions.", ["SQL"], []),
     ("go prose", "I go to work by bus.", ["Go"], []),
     ("go listed", "Languages: Python, Go, Rust", ["Go"], ["Go"]),

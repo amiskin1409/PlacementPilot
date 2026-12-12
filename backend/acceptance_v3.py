@@ -57,7 +57,7 @@ def run():
     assert len(ids) >= 10 and unique(ids)
     for role_id in ("ml-engineer", "devops-engineer", "qa-engineer", "business-analyst"):
         assert role_id in ids
-    scores = [item["fit"] for item in fit["roles"]]
+    scores = [item["readiness"] for item in fit["roles"]]
     assert scores == sorted(scores, reverse=True), "role fit must be ordered"
     assert fit["best"] and fit["best"]["id"] == ids[0]
     assert 0 <= fit["best"]["fit"] <= 100
@@ -87,7 +87,32 @@ def run():
     saved = check(client.post("/api/analyses", json={"kind": "Role template", "title": pack["name"], "raw": pack["summary"],
                   "target": {"required": pack["required"], "preferred": pack["preferred"], "responsibilities": [], "eligibility": [], "deadlines": []}}))
     same = check(client.get("/api/analyses/" + saved["id"] + "/insights"))
+    assert same["readiness"] == fit["best"]["readiness"]
     assert same["role_fit"] == fit["best"]["fit"] and same["ats"]["score"] == fit["best"]["ats_score"]
+
+    # Save and re-read edited skills with the original upload still intact.
+    original = check(client.get("/api/workspace"))["profile"]
+    synthetic = {**original, "sections": {**original["sections"], "skills": ["Python, Figma"]}}
+    def save_skills(lines):
+        synthetic["sections"]["skills"] = lines
+        check(client.put("/api/profile", json=synthetic))
+        current = check(client.get("/api/workspace"))["profile"]
+        assert current["raw"] == original["raw"]
+        return current
+    edited = save_skills(["Python, Figma", "python3", "Docker"])
+    assert edited["sections"]["skills"] == ["Python, Figma", "Docker"]
+    before = check(client.get("/api/profile/role-fit"))
+    check(client.post("/api/logout"))
+    check(client.post("/api/auth/login", json={"email": "asha@demo.local", "password": PASSWORD}))
+    assert check(client.get("/api/workspace"))["profile"] == edited
+    assert save_skills(["Python"])["sections"]["skills"] == ["Python"]
+    after = check(client.get("/api/profile/role-fit"))
+    def readiness(result, role_id):
+        return next(r["readiness"] for r in result["roles"] if r["id"] == role_id)
+    assert readiness(after, "ui-ux-designer") < readiness(before, "ui-ux-designer")
+    check(client.put("/api/profile", json=original))
+    restored = check(client.get("/api/profile/role-fit"))
+    assert restored["roles"] == fit["roles"]
 
     # 2. ATS is explainable and split into format + keyword groups.
     insight = check(client.get("/api/profile/insights?role=data-scientist"))
@@ -126,7 +151,7 @@ def run():
         {"original": typo, "sections": resume_sections(typo),
          "target": {"required": ["SQL", "PostgreSQL"], "preferred": []}}
     )
-    assert typo_insight["role_fit"] == 100, typo_insight["rows"]
+    assert typo_insight["role_fit"] == 50, typo_insight["rows"]
     nosql_insight = insights(
         {"original": "Used NoSQL stores", "sections": resume_sections("Used NoSQL stores"),
          "target": {"required": ["SQL"], "preferred": []}}
@@ -153,7 +178,7 @@ def run():
     for change in review["changes"]:
         assert change["where"] and change["suggested"] and change["reason"]
     written = review["rewritten"]
-    assert written["title"] and written["summary"]
+    assert written["title"] and (written["summary"] or written.get("header"))
     for key in ("skills", "projects", "experience", "education", "achievements", "to_learn"):
         assert isinstance(written[key], list)
     assert written["summary"] == analysis["sections"]["summary"]

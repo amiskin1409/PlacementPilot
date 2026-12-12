@@ -193,6 +193,8 @@ def build_review(snapshot: dict, insight: dict, role_name: str = "selected role"
     rewritten = {
         "title": f"{role_name} — suggested résumé",
         "summary": summary,
+        "header": list(sections.get("header", [])),
+        "coursework": list(sections.get("coursework", [])),
         "skills": skills,
         "projects": [_tidy(line)[0] for line in projects],
         "experience": [_tidy(line)[0] for line in (sections.get("experience", []) or [])],

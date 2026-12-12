@@ -24,7 +24,7 @@ from ..deps import owned_analysis, query, student
 router = APIRouter(prefix="/api", tags=["review"])
 
 CONTENT_ORDER = [
-    "summary", "skills", "projects", "experience", "education", "achievements",
+    "header", "summary", "coursework", "skills", "projects", "experience", "education", "achievements",
     "certifications", "other",
 ]
 
@@ -106,7 +106,7 @@ def suggested_pdf(analysis_id: str, u=Depends(student)):
         lines = [line for line in written.get(section, []) if str(line).strip()]
         if not lines:
             continue
-        if section != "summary":
+        if section not in {"header", "summary"}:
             flow.append(Paragraph(escape(section.title()), styles["Heading2"]))
         for index, line in enumerate(lines):
             style = "Heading1" if section == "summary" and index == 0 and len(line) <= 60 else "BodyText"

@@ -84,6 +84,7 @@ export type Analysis = {
 }
 
 export type InsightRow = {
+  evidence_state: string
   project?: string
   identity: { id: string; status: string; version: number }
   skill: string
@@ -125,7 +126,10 @@ export type ATS = {
   keyword?: ATSGroup | null
 }
 
+export type MandatoryStates = Record<'demonstrated' | 'associated' | 'academic_or_listed' | 'verify' | 'missing', string[]>
+
 export type Insights = {
+  mandatory_status: MandatoryStates
   project_evidence: { title: string; evidence: { skill: string; excerpt: string; kind: string }[] }[]
   readiness: number | null
   review_clauses: string[]
@@ -151,8 +155,15 @@ export type Insights = {
 }
 
 export type RoleFit = {
+  mandatory_status: MandatoryStates
+  coding_answers?: Record<string, number>
   readiness: number
   explanation: string
+  breakdown: { label: string; score: number; weight: number }[]
+  evidence: { skill: string; matched_option: string; evidence_state: string; excerpt: string; source: string; project?: string }[]
+  projects: { title: string; relevance_points: number; demonstrated: string[] }[]
+  missing_preferred: string[]
+  actions: string[]
   missing_required: string[]
   verified_answers?: Record<string, number>
   id: string
@@ -440,8 +451,8 @@ async function request<T>(path: string, method: string, body?: unknown): Promise
     throw new Error(typeof payload.detail === 'string' ? payload.detail : 'Something went wrong. Try again.')
   }
   const data = await response.json()
-  if ((path === 'profile/role-fit' && !Array.isArray(data?.paths)) ||
-      (/^analyses\/[^/]+\/insights(?:\?|$)/.test(path) && !Array.isArray(data?.review_clauses))) {
+  if ((path === 'profile/role-fit' && !data?.best?.mandatory_status) ||
+      (/^analyses\/[^/]+\/insights(?:\?|$)/.test(path) && !data?.mandatory_status)) {
     throw new Error('The running PlacementPilot server is older than this page. Restart Start Placement Pilot.cmd and refresh.')
   }
   return data as T

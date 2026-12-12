@@ -76,26 +76,30 @@ def role_fit(u=Depends(student)):
     profile = json.loads(u["profile"])
     if not profile:
         raise HTTPException(422, "Save the master résumé first.")
-    ranking = match.role_fit_breakdown(profile)
+    ranking = match.saved_ranking(u["id"], profile)
     with engine.connect() as db:
         results = query(db, "SELECT result FROM attempts WHERE student=:owner AND status='submitted' "
-                        "ORDER BY submitted, id", owner=u["id"]).scalars()
+                        "ORDER BY submitted, id", owner=u["id"]).scalars().all()
+        coding = verified_answers(results, section="coding")
         verified = verified_answers(results)
-    for role in ranking["recommendations"]:
-        requirements = role_pack(role["id"])["required"]
+    enriched = []
+    for role in ranking["roles"]:
+        pack = role_pack(role["id"])
+        requirements = pack["required"] + pack["preferred"]
         topics = {canonical(option) for group in requirements for option in group.split(" or ")}
-        role["verified_answers"] = {topic: verified[topic] for topic in sorted(topics & verified.keys())}
-    return ranking
+        enriched.append({**role, "coding_answers": coding if topics & {"Algorithms", "Problem Solving", "Data Structures"} else {},
+                         "verified_answers": {topic: verified[topic] for topic in sorted(topics & verified.keys())}})
+    return {**ranking, "roles": enriched, "best": enriched[0], "recommendations": enriched[:5]}
 
 
-def verified_answers(results):
+def verified_answers(results, section="technical"):
     """Count first-seen, correctly answered technical questions on completed, on-time attempts."""
     seen = set()
     counts = {}
     for raw in results:
         attempt = json.loads(raw or "{}")
         for row in attempt.get("review", []):
-            if row["id"] in seen or row["section"] != "technical":
+            if row["id"] in seen or row["section"] != section:
                 continue
             seen.add(row["id"])
             if row["is_correct"] and not attempt.get("late"):
@@ -109,4 +113,4 @@ def recommend_role(u=Depends(student)):
     profile = json.loads(u["profile"])
     if not profile:
         raise HTTPException(422, "Save the master résumé first.")
-    return {"recommendation": match.recommend_role(profile)}
+    return {"recommendation": match.recommend_role(profile, u["id"])}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Analysis, AIPolish, InsightRow, Insights, Review, ReviewChange, Role } from '../api'
 import { api } from '../api'
-import { Bar, Empty, ErrorNote, Loading, JourneySteps, Panel, Ring, StrengthTag, Tag } from '../components'
+import { Bar, Empty, ErrorNote, Loading, MandatoryBreakdown, JourneySteps, Panel, Ring, StrengthTag, Tag } from '../components'
 
 function SkillDecision({
   row,
@@ -33,9 +33,9 @@ function SkillDecision({
           <Tag tone={row.present ? 'good' : 'low'}>{row.present ? 'found' : 'not found'}</Tag>
           {row.identity.status === 'provisional' && <Tag>Uncatalogued requirement</Tag>}
           {row.listed && <Tag tone="info">skills list</Tag>}
-          <Tag>L{row.level} · {row.level_label}</Tag>
+          <Tag>L{row.level} · {row.evidence_state === 'academic' ? 'Academic knowledge' : row.level_label}</Tag>
           <StrengthTag strength={row.strength} />
-          <Tag>{row.credit.toFixed(2)} / 1 evidence</Tag>
+          <Tag>{row.exact.toFixed(2)} / 1 direct evidence</Tag>
         </div>
       </div>
       {row.excerpt && <blockquote>{row.excerpt}<cite>{row.project || row.source}</cite></blockquote>}
@@ -47,10 +47,10 @@ function SkillDecision({
         </p>
       )}
       {row.present && row.credit < 0.75 && (
-        <p className="fine-print">The keyword is present, but it is not backed by a concrete project or experience bullet yet.</p>
+        <p className="fine-print">Add a concrete example showing how you used this skill.</p>
       )}
       {row.related > 0 && row.related_via && row.exact < 1 && (
-        <p className="fine-print">Partial credit from related evidence: {row.related_via} ({row.related.toFixed(2)}).</p>
+        <p className="fine-print">Related experience to verify · {row.related_via} ({row.related.toFixed(2)}).</p>
       )}
       <details open={Boolean(row.decision.kind && row.decision.kind !== 'unresolved')}>
         <summary>{row.decision.kind === 'confirmed' ? 'Confirmed evidence' : row.decision.kind === 'learning' ? 'Marked as a learning need' : 'Add or correct evidence'}</summary>
@@ -362,18 +362,16 @@ export default function AnalysisPage({
       {!exporting && <>
       <div className="metric-strip">
         <div className="score-block">
-          {insight.readiness !== null && <Ring score={insight.role_fit} size={96} caption="role fit" />}
+          {insight.readiness !== null && <Ring score={insight.role_fit} size={96} caption="keywords" />}
           <div>
             <h2>{insight.readiness === null ? 'Add target requirements to calculate fit' : insight.role_fit >= 80 ? 'Strong keyword match' : insight.role_fit >= 60 ? 'Promising, with gaps' : 'Needs focused work'}</h2>
             <p className="muted">
               Required keywords {coverage(insight.required_score)} · Preferred {coverage(insight.preferred_score)} ·
-              ATS-style checklist {insight.ats.score}%
+              Target-specific ATS estimate {insight.ats.score}%
             </p>
             <p className="fine-print">
-              Fit is the share of the target’s skills found in your reviewed résumé text
-              (required skills count 3× more than preferred). Evidence coverage is
-              stricter: it only counts skills with a concrete project or experience
-              bullet. A commercial ATS uses private rules, so its number can differ.
+              Keyword coverage weights required skills three times as heavily as preferred skills.
+              Evidence-based readiness also considers where and how you used each skill.
             </p>
           </div>
         </div>
@@ -387,6 +385,7 @@ export default function AnalysisPage({
 
       <details className="panel">
         <summary>Evidence-based readiness · {coverage(insight.readiness)}</summary>
+        <MandatoryBreakdown groups={insight.mandatory_status} />
         {insight.review_clauses.length > 0 && <div>
           <p>This score covers the reviewed skills. These clauses still need interpretation.</p>
           <ul>{insight.review_clauses.map((clause, index) => <li key={index}>{clause}</li>)}</ul>

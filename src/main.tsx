@@ -312,6 +312,7 @@ function App() {
             {page === 'Prepare' && (
               <PreparePage
                 key={prepareEntry}
+                go={go}
                 entry={prepareEntry}
                 roles={roles}
                 workspace={workspace}

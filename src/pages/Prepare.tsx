@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Analysis, Fields, ProfileDetails, Role, RoleFitList, Workspace } from '../api'
+import type { Analysis, Fields, ProfileDetails, Role, RoleFit, RoleFitList, Workspace } from '../api'
 import { api } from '../api'
-import { JourneySteps, Bar, ErrorNote, FieldEditor, Panel, Ring, Tag } from '../components'
+import { MandatoryBreakdown, JourneySteps, Bar, ErrorNote, FieldEditor, Panel, Ring } from '../components'
 
 function template(pack: Role): { title: string; notice: string } {
   return {
@@ -52,6 +52,42 @@ function ReviewClauses({ fields, change }: {fields: Fields; change: (fields: Fie
   </div>
 }
 
+const evidenceLabels = [
+  ['demonstrated', 'Demonstrated in your résumé'],
+  ['associated', 'Project or experience association · verify implementation'],
+  ['listed', 'Listed skills · verify with practice'],
+  ['academic', 'Academic knowledge'],
+]
+
+function RoleEvidence({ item }: { item: RoleFit }) {
+  return <details className="role-options">
+    <summary>Evidence and next steps for {item.name}</summary>
+    {item.projects.length > 0 && <section><h4>Supporting projects</h4><ul>
+      {item.projects.map((project, index) => <li key={index}><strong>{project.title}</strong> · {
+        project.demonstrated.join(', ') || 'Project association only'} · {project.relevance_points} project points</li>)}
+    </ul></section>}
+    {evidenceLabels.map(([state, label]) => {
+      const rows = item.evidence.filter(row => row.evidence_state === state)
+      return rows.length > 0 && <section key={state}><h4>{label}</h4><ul>
+        {rows.map(row => <li key={row.skill}><strong>{row.matched_option}</strong> · {row.project || row.source}
+          <blockquote>{row.excerpt}</blockquote></li>)}
+      </ul></section>
+    })}
+    <MandatoryBreakdown groups={item.mandatory_status} />
+    <p>Missing preferred skills · {item.missing_preferred.join(', ') || 'None'}</p>
+    <p>Verified practice answers · {Object.entries(item.verified_answers ?? {}).map(([skill, count]) => `${skill} (${count})`).join(', ') || 'None recorded'}</p>
+    {Object.keys(item.coding_answers ?? {}).length > 0 && <p>Correct coding-practice answers by topic · {Object.entries(item.coding_answers ?? {}).map(([topic, n]) => topic + " (" + n + ")").join(", ")}</p>}
+    <ul>{item.actions.map(action => <li key={action}>{action}</li>)}</ul>
+  </details>
+}
+
+const areaLabels: Record<string, string> = {
+  languages: 'Programming languages', frontend: 'Frontend', backend: 'Backend',
+  databases: 'Databases', ml: 'Machine learning', tools: 'Developer tools', other: 'Other',
+  fundamentals: 'CS fundamentals', design: 'UI/UX design tools',
+  security: 'Backend / Security', infrastructure: 'Infrastructure & DevOps',
+}
+
 function ParsedDetails({ details }: { details: ProfileDetails }) {
   const groups = Object.entries(details.skills).filter(([, values]) => values.length > 0)
   return <Panel title="Structured reading" eyebrow="WHAT WE UNDERSTOOD">
@@ -63,6 +99,7 @@ function ParsedDetails({ details }: { details: ProfileDetails }) {
       <p>{[entry.degree, entry.score, entry.dates, entry.location].filter(Boolean).join(' · ') || 'No degree details found.'}</p>
       {entry.coursework.length > 0 && <p className="muted">Coursework: {entry.coursework.join(', ')}</p>}
     </div>)}
+    {details.coursework.length > 0 && <p>Relevant coursework · {details.coursework.join(', ')}</p>}
     {details.certifications.length > 0 && <div>
       <strong>Certifications</strong>
       <ul>{details.certifications.map((item, index) => <li key={index}>
@@ -71,7 +108,7 @@ function ParsedDetails({ details }: { details: ProfileDetails }) {
     </div>}
     {groups.length > 0 && <div>
       <strong>Skills by area</strong>
-      {groups.map(([label, values]) => <p key={label} className="muted">{label}: {values.join(', ')}</p>)}
+      {groups.map(([label, values]) => <p key={label} className="muted">{areaLabels[label] ?? label}: {values.join(', ')}</p>)}
     </div>}
     <p className="muted">{details.experience.present
       ? `Experience entries: ${details.experience.lines.length}`
@@ -85,6 +122,7 @@ function ParsedDetails({ details }: { details: ProfileDetails }) {
 
 export default function PreparePage({
   entry,
+  go,
   roles,
   workspace,
   roleId,
@@ -92,6 +130,7 @@ export default function PreparePage({
   reload,
   openAnalysis,
 }: {
+  go: (page: string) => void
   entry: 'resume' | 'target'
   roles: Role[]
   workspace: Workspace
@@ -108,6 +147,8 @@ export default function PreparePage({
   const [sections, setSections] = useState<Fields | null>(workspace.profile.sections ?? null)
   const [details, setDetails] = useState<ProfileDetails | null>(workspace.profile.details ?? null)
   const [fit, setFit] = useState<RoleFitList | null>(null)
+  const [search, setSearch] = useState('')
+  const [band, setBand] = useState('')
   const [filename, setFilename] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus({ preventScroll: true }); window.scrollTo(0, 0) }, [step])
@@ -140,6 +181,7 @@ export default function PreparePage({
   useEffect(() => {
     if (!workspace.profile.raw || step !== 3) return
     let live = true
+    setFit(null)
     api<RoleFitList>('profile/role-fit')
       .then(value => { if (live) setFit(value) })
       .catch((err: Error) => live && setError(err.message))
@@ -249,6 +291,7 @@ export default function PreparePage({
     const text = extraText.trim()
     if (!text) return
     const lines = text.split('\n').map(line => line.trim()).filter(Boolean)
+    setDetails(null)
     setSections({
       ...sections,
       [extraSection]: [...(sections[extraSection] ?? []), ...lines],
@@ -281,6 +324,7 @@ export default function PreparePage({
     })
   }
 
+  const visibleRoles = fit?.roles.filter(item => item.name.toLowerCase().includes(search.trim().toLowerCase()) && (!band || item.band === band)) ?? []
   const best = fit?.recommendations?.[0] ?? fit?.best
   const sectionCount = Object.values(sections ?? {}).filter(lines => lines.some(line => line.trim())).length
   const required = target?.required?.filter(line => line.trim()).length ?? 0
@@ -366,7 +410,7 @@ export default function PreparePage({
                 or paste the full text again before saving.
               </p>
             )}
-            <fieldset className="wizard-fields" disabled={busy}><FieldEditor fields={sections} onChange={setSections} /></fieldset>
+            <fieldset className="wizard-fields" disabled={busy}><FieldEditor fields={sections} onChange={value => { setSections(value); setDetails(null) }} /></fieldset>
             <div className="button-row">
               <button disabled={busy || !sectionCount} onClick={() => void saveResume()}>Save résumé and choose target</button>
               <button className="quiet" disabled={busy} onClick={() => setStep(1)}>Back to source</button>
@@ -433,6 +477,74 @@ export default function PreparePage({
 
       {step === 3 && (
         <div className="stack">
+          <Panel
+            title="Recommended careers"
+            eyebrow="BASED ON YOUR SAVED RÉSUMÉ"
+            actions={fit ? <small className="muted">Ranked across {fit.roles.length} role packs</small> : undefined}
+          >
+            {!fit ? (
+              <p>{error ? 'Role ranking is unavailable. You can still choose a target below.' : 'Calculating role matches from your saved résumé…'}</p>
+            ) : (
+              <>
+                {best && (
+                  <div className="best-fit">
+                    <Ring score={best.readiness} size={88} caption="readiness" />
+                    <div>
+                      <p className="eyebrow">HIGHEST EVIDENCE-BASED READINESS</p>
+                      <h3>{best.name}</h3>
+                      <p className="muted">{best.band} · Required keywords {best.required_score ?? '—'}% · Target-specific ATS estimate {best.ats_score}%</p>
+                      <p className="fine-print">{best.explanation}</p>
+                      <details><summary>How readiness is calculated</summary><ul>
+                        {best.breakdown.map(part => <li key={part.label}>{part.label} · {part.score}% with {(part.weight * 100).toFixed(1)}% weight</li>)}
+                      </ul></details>
+                      <p className="fine-print">Résumé format checklist {best.format_score}% · Target keyword coverage {best.keyword_score}%.
+                        The target-specific ATS estimate averages these two scores. Readiness measures résumé evidence for this role.</p>
+                    </div>
+                    <button disabled={busy} onClick={() => useRole(best.id)}>Use {best.name} →</button>
+                  </div>
+                )}
+                {fit.recommendations && <details className="role-options">
+                  <summary>Top five roles by readiness</summary>
+                  {fit.recommendations.map(item => <article key={item.id}>
+                    <h4>{item.name} · {item.readiness}% readiness</h4>
+                    <p>{item.explanation}</p>
+                    <RoleEvidence item={item} />
+                  </article>)}
+                </details>}
+                {fit.paths.length > 0 && <details className="role-options">
+                  <summary>Career paths supported by your evidence</summary>
+                  {fit.paths.map(path => <article key={path.role}>
+                    <h4>{path.kind} · {path.name}</h4>
+                    <p>Demonstrated requirements · {path.demonstrated.join(', ')}</p>
+                    <p>Missing requirements · {path.missing.join(', ') || 'None'}</p>
+                    <button className="quiet" onClick={() => useRole(path.role)}>Use {path.name}</button>
+                  </article>)}
+                </details>}
+                <details className="role-options"><summary>Compare all {fit.roles.length} roles</summary>
+                  <label>Search roles<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
+                  <label>Readiness band<select value={band} onChange={e => setBand(e.target.value)}>
+                    <option value="">All readiness bands</option>
+                    {['Strong match', 'Promising', 'Developing', 'Early'].map(value => <option key={value}>{value}</option>)}
+                  </select></label>
+                  <div className="role-fit-grid">
+                  {visibleRoles.length === 0 && <p role="status">No roles match these filters.</p>}
+                  {visibleRoles.map((item) => (
+                    <article className={`fit-card ${item.id === roleId ? 'active' : ''}`} key={item.id}>
+                      <div className="fit-card-head">
+                        <strong>{item.name}</strong>
+                        <span className={`pill ${fitTone(item.readiness)}`}>{item.readiness}% readiness</span>
+                      </div>
+                      <Bar value={item.readiness} />
+                      <p className="muted">{item.band}</p>
+                      <RoleEvidence item={item} />
+                      <button className="quiet" disabled={busy} onClick={() => useRole(item.id)}>{item.id === roleId ? 'Selected' : 'Use this role'}</button>
+                    </article>
+                  ))}
+                </div></details>
+                {best && <button className="quiet" onClick={() => { onRoleChange(best.id); go('Practice') }}>Practise for {best.name}</button>}
+              </>
+            )}
+          </Panel>
           <Panel title="Add the job description">
             <p>Use the employer’s posting for the role you want to check. If you’re exploring roles, you can choose a template instead.</p>
             <form onSubmit={event => { event.preventDefault(); void extractTarget() }}>
@@ -513,79 +625,7 @@ export default function PreparePage({
             </fieldset>
             </form>
           </Panel>
-          <Panel
-            title="Which role fits this résumé?"
-            eyebrow="BASED ON YOUR SAVED RÉSUMÉ"
-            actions={fit ? <small className="muted">Ranked across {fit.roles.length} role packs</small> : undefined}
-          >
-            {!fit ? (
-              <p>{error ? 'Role ranking is unavailable. You can still choose a target below.' : 'Calculating role matches from your saved résumé…'}</p>
-            ) : (
-              <>
-                {best && (
-                  <div className="best-fit">
-                    <Ring score={best.readiness} size={88} caption="best fit" />
-                    <div>
-                      <p className="eyebrow">HIGHEST EVIDENCE-BASED READINESS</p>
-                      <h3>{best.name}</h3>
-                      <p className="muted">{best.band} · Required keywords {best.required_score ?? '—'}% · ATS-style checklist {best.ats_score}%</p>
-                      <p className="fine-print">{best.explanation}</p>
-                      <p className="fine-print">
-                        Keyword coverage is the share of this role’s listed skills found in your résumé
-                        text (required skills count 3× more than preferred). Evidence
-                        quality is shown separately in the analysis. The ATS-style score
-                        averages the format checklist ({best.format_score}%) and keyword
-                        coverage ({best.keyword_score ?? 0}%). Commercial ATS products use
-                        private rules, so expect some difference.
-                      </p>
-                    </div>
-                    <button disabled={busy} onClick={() => useRole(best.id)}>Use {best.name} →</button>
-                  </div>
-                )}
-                {fit.recommendations && <details className="role-options">
-                  <summary>Top five roles by readiness</summary>
-                  {fit.recommendations.map(item => <article key={item.id}>
-                    <h4>{item.name} · {item.readiness}% readiness</h4>
-                    <p>{item.explanation}</p>
-                    <p>Strengths · {item.strengths.join(', ') || 'No demonstrated skills yet'}</p>
-                    <p>Missing requirements · {item.missing_required.join(', ') || 'None'}</p>
-                    <p>Verified practice answers · {Object.entries(item.verified_answers ?? {}).map(([skill, count]) => `${skill} (${count})`).join(', ') || 'None recorded'}</p>
-                  </article>)}
-                </details>}
-                {fit.paths.length > 0 && <details className="role-options">
-                  <summary>Career paths supported by your evidence</summary>
-                  {fit.paths.map(path => <article key={path.role}>
-                    <h4>{path.kind} · {path.name}</h4>
-                    <p>Demonstrated requirements · {path.demonstrated.join(', ')}</p>
-                    <p>Missing requirements · {path.missing.join(', ') || 'None'}</p>
-                    <button className="quiet" onClick={() => useRole(path.role)}>Use {path.name}</button>
-                  </article>)}
-                </details>}
-                <details className="role-options"><summary>Compare all {fit.roles.length} roles</summary><div className="role-fit-grid">
-                  {fit.roles.map((item) => (
-                    <article className={`fit-card ${item.id === roleId ? 'active' : ''}`} key={item.id}>
-                      <div className="fit-card-head">
-                        <strong>{item.name}</strong>
-                        <span className={`pill ${fitTone(item.fit)}`}>{item.fit}%</span>
-                      </div>
-                      <Bar value={item.fit} />
-                      <p className="muted">{item.band}</p>
-                      {item.found.length > 0 && (
-                        <p className="fine-print">Proven: {item.found.map((skill) => <Tag key={skill} tone="good">{skill}</Tag>)}</p>
-                      )}
-                      {item.weak.length > 0 && (
-                        <p className="fine-print">Listed, needs proof: {item.weak.map((skill) => <Tag key={skill} tone="mid">{skill}</Tag>)}</p>
-                      )}
-                      {item.gaps.length > 0 && (
-                        <p className="fine-print">Missing: {item.gaps.map((skill) => <Tag key={skill} tone="low">{skill}</Tag>)}</p>
-                      )}
-                      <button className="quiet" disabled={busy} onClick={() => useRole(item.id)}>{item.id === roleId ? 'Selected' : 'Use this role'}</button>
-                    </article>
-                  ))}
-                </div></details>
-              </>
-            )}
-          </Panel>
+
 
 
 

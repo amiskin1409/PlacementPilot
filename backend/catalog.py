@@ -40,6 +40,7 @@ SKILL_META = {
 # Category slugs and legacy long labels resolve to one human label so the
 # interface never shows two names for the same domain.
 CATEGORY_LABELS = {
+    "design_tools": "UI/UX design tools",
     "language": "Languages", "Programming languages": "Languages",
     "cs": "CS fundamentals", "Computer science fundamentals": "CS fundamentals",
     "frontend": "Frontend", "Frontend development": "Frontend",
@@ -55,7 +56,7 @@ CATEGORY_LABELS = {
     "data": "Data science", "Data science and analytics": "Data science",
     "data_engineering": "Data engineering", "Data engineering": "Data engineering",
     "cloud": "Cloud", "Cloud computing": "Cloud",
-    "devops": "DevOps & MLOps", "DevOps, MLOps and LLMOps": "DevOps & MLOps",
+    "devops": "Infrastructure & DevOps", "DevOps, MLOps and LLMOps": "DevOps & MLOps",
     "security": "Security", "Cybersecurity": "Security",
     "mobile": "Mobile", "Mobile development": "Mobile",
     "testing": "Testing", "Testing and QA": "Testing",
@@ -68,25 +69,6 @@ CONTACT = re.compile(
     r"(?:https?://|www\.)[^\s<>]+|[\w.+-]+@[\w.-]+\.\w+|"
     r"\b(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|edu|in)(?:/[^\s<>]*)?", re.I
 )
-
-
-def _near_word(word: str, alias: str) -> bool:
-    """True when *word* is one edit away from *alias*.
-
-    Résumés contain joined or lightly misspelled names ("sqllite",
-    "postgressql"). One insertion, deletion or substitution is tolerated so a
-    typo does not silently erase a skill. The leading letter must match and
-    the alias must be at least six characters, which keeps short skills such
-    as Java or Git from matching unrelated words.
-    """
-    a, b = word.casefold(), alias.casefold()
-    if a[0] != b[0] or abs(len(a) - len(b)) > 1:
-        return False
-    if len(a) == len(b):
-        return sum(x != y for x, y in zip(a, b)) == 1
-    if len(a) < len(b):
-        a, b = b, a
-    return any(a[:i] + a[i + 1:] == b for i in range(len(a)))
 
 
 def normalized(text: str) -> str:
@@ -119,6 +101,12 @@ def allowed_token(token: str, text: str) -> bool:
         return bool(re.search(r"agent|protocol|server|tool|llm|client", text, re.I)
                     or text.strip().casefold() == "mcp"
                     or re.search(r"(?:^|[,;|/]\s*)MCP\b|\bMCP\s*(?:[,;|/]|$)", text))
+    if ALIASES.get(token.casefold()) == "Transactions" and re.search(
+        r"\b(?:financial|payments?|banking|purchases?|settlements?)\b", text, re.I
+    ) and not re.search(r"\b(?:database|sql|acid|commit|rollback|isolation level)\b", text, re.I):
+        return False
+    if token.casefold() == "transactions":
+        return bool(re.search(r"\b(?:commit|rollback|acid|isolation|transaction management|database transactions)\b", text, re.I))
     return True
 
 
@@ -139,13 +127,39 @@ def cached_skill_scan(func):
     return run
 
 
+# Mask a negative or aspirational claim up to its clause boundary.
+UNSUPPORTED_CLAIM = re.compile(
+    r"\b(?:no(?: experience)?|not|never|without|currently learning|learning to|"
+    r"plan(?:ning)? to|hope to|want to|will|tutorial)\b(?:(?!\b(?:but|however)\b)[^;\n.!?])*", re.I)
+
+
+def affirmative(text: str) -> str:
+    text = re.sub(r"(?:^|(?<=[,;\n]))[^,;\n()]+\(\s*(?:currently learning|planned)\s*\)", " ", text, flags=re.I)
+    return UNSUPPORTED_CLAIM.sub(" ", text)
+
+
+ML_ALGORITHM_PREFIX = re.compile(
+    r"\b(?:learning|classification|regression|clustering|prediction|random forest|decision tree|"
+    r"neural network|naive bayes|gradient boosting|k-means)(?:[- ]based)?\s+$", re.I)
+
+
 def scan(line: str):
     cache = _scan_cache.get()
     if cache is not None and line in cache:
         return cache[line]
-    text = normalized(CONTACT.sub(" ", line))
-    skills = dict.fromkeys(ALIASES[m[0].casefold()] for m in TOKEN.finditer(text)
-                           if allowed_token(m[0], text))
+    text = normalized(affirmative(CONTACT.sub(" ", line)))
+    skills = {}
+    for clause in re.split(r"[;\n]|(?<=[.!?])\s+", text):
+        for token in TOKEN.finditer(clause):
+            name = ALIASES[token[0].casefold()]
+            if name == "Algorithms" and (ML_ALGORITHM_PREFIX.search(clause[:token.start()]) or re.match(
+                r"\s+(?:for|in)\s+(?:(?:un)?supervised learning|machine learning|classification|regression|clustering)\b",
+                clause[token.end():], re.I)):
+                continue
+            if allowed_token(token[0], clause):
+                skills[name] = None
+                if token[0].casefold() == "dsa":
+                    skills["Algorithms"] = None
     result = text, skills
     if cache is not None and len(cache) < 2048:
         cache[line] = result
@@ -155,6 +169,7 @@ def scan(line: str):
 def mentions(skill: str, line: str) -> bool:
     if " or " in skill.lower():
         return any(mentions(option, line) for option in re.split(r"\s+or\s+", skill, flags=re.I))
+    skill = canonical(skill)
     if skill == "C and C++":
         return mentions("C", line) and mentions("C++", line)
     line, skills = scan(line)
@@ -162,11 +177,6 @@ def mentions(skill: str, line: str) -> bool:
         return bool(re.search(r"(?<!\w)" + re.escape(skill) + r"(?!\w)", line, re.I))
     if skill in skills:
         return True
-    # Only established database spelling variants get typo tolerance.
-    if skill == "SQL" and re.search(r"\b(?:SQLlite|postgresSQL)\b", line):
-        return True
-    if skill in {"SQLite", "PostgreSQL"}:
-        return any(_near_word(word, skill) for word in re.findall(r"[A-Za-z]{5,}", line))
     return False
 
 
@@ -238,23 +248,26 @@ def related_credit(skill: str, points: dict[str, float]) -> tuple[float, str | N
 
 
 def category(skill: str) -> str:
-    raw = CATEGORIES.get(skill, "other")
+    raw = CATEGORIES.get(canonical(skill), "other")
     return CATEGORY_LABELS.get(raw, raw)
 
 
 # The review screen groups the catalogue into six practical buckets. Unknown
 # skills stay visible under "other" instead of being guessed into a bucket.
 SIX_GROUPS = {
+    "design_tools": "design", "cs": "fundamentals",
     "language": "languages",
     "frontend": "frontend", "mobile": "frontend",
     "backend": "backend",
     "database": "databases",
     "ai": "ml", "ml": "ml", "ai_frameworks": "ml", "genai": "ml",
     "agentic": "ml", "vector": "ml", "data": "ml", "data_engineering": "ml",
-    "cloud": "tools", "devops": "tools", "security": "tools",
+    "cloud": "tools", "devops": "infrastructure", "security": "security",
     "testing": "tools", "tools": "tools", "product": "tools",
 }
 GROUP_LABELS = {
+    "design": "UI/UX design tools", "fundamentals": "CS fundamentals",
+    "infrastructure": "Infrastructure & DevOps", "security": "Backend / Security",
     "languages": "Programming languages", "frontend": "Frontend",
     "backend": "Backend", "databases": "Databases", "ml": "Machine learning",
     "tools": "Developer tools", "other": "Other",

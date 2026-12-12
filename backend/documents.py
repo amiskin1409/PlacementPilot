@@ -6,7 +6,7 @@ from io import BytesIO
 from pathlib import Path
 
 from pdfminer.high_level import extract_pages
-from pdfminer.layout import LAParams, LTChar, LTContainer
+from pdfminer.layout import LAParams, LTTextLineHorizontal, LTContainer
 from pdfminer.pdfexceptions import PDFException
 
 from .catalog import SKILLS
@@ -16,12 +16,12 @@ SHORT_WORDS = {"a", "i", "an", "as", "at", "be", "by", "do", "go", "in", "is",
                "it", "my", "no", "of", "on", "or", "so", "to", "up", "us", "we"}
 
 
-def _glyphs(box):
+def _text_lines(box):
     for child in box:
-        if isinstance(child, LTChar):
+        if isinstance(child, LTTextLineHorizontal):
             yield child
         elif isinstance(child, LTContainer):
-            yield from _glyphs(child)
+            yield from _text_lines(child)
 
 
 @lru_cache(maxsize=1)
@@ -61,7 +61,7 @@ def _segment_run(run: str) -> list[str] | None:
     for start in range(size):
         if cost[start] == 10 ** 9:
             continue
-        for end in range(start + 1, size + 1):
+        for end in range(start + 1, min(size, start + 40) + 1):
             piece = lower[start:end]
             if (len(piece) >= 3 or piece in SHORT_WORDS) and piece in words:
                 # Prefer established longer words; short glue words stay cheap.
@@ -95,7 +95,7 @@ def repair_word_gaps(text: str) -> str:
     """
     def repair(match):
         token = match.group()
-        if not token.isalpha() or token.casefold() in _known_words():
+        if not token.isalpha() or any(c.isupper() for c in token[1:]) or token.casefold() in _known_words():
             return token
         pieces = _segment_run(token)
         return " ".join(pieces) if pieces else token
@@ -107,36 +107,13 @@ def repair_word_gaps(text: str) -> str:
 
 def _page_rows(page) -> list[str]:
     """Rebuild visual rows from glyph coordinates, inserting lost gaps."""
-    glyphs = [glyph for glyph in _glyphs(page) if glyph.get_text().strip()]
-    if not glyphs:
-        return []
-    glyphs.sort(key=lambda glyph: (-round(glyph.y0, 1), glyph.x0))
-    rows: list[dict] = []
-    for glyph in glyphs:
-        tolerance = max(0.8, glyph.size * 0.4)
-        for row in reversed(rows[-3:]):
-            if abs(row["y0"] - glyph.y0) <= tolerance:
-                row["glyphs"].append(glyph)
-                break
-        else:
-            rows.append({"y0": glyph.y0, "glyphs": [glyph]})
-    rows.sort(key=lambda row: -row["y0"])
-    lines = []
-    for row in rows:
-        row["glyphs"].sort(key=lambda glyph: glyph.x0)
-        text = ""
-        previous = None
-        for glyph in row["glyphs"]:
-            if previous is not None:
-                gap = glyph.x0 - previous.x1
-                size = max(glyph.size, previous.size) or glyph.height
-                if (gap > size * 0.18 and previous.get_text().isalnum()
-                        and glyph.get_text().isalnum()):
-                    text += "    " if gap > size * 2.5 else " "
-            text += glyph.get_text()
-            previous = glyph
-        lines.append(text)
-    return lines
+    rows = []
+    for line in sorted(_text_lines(page), key=lambda line: -line.y0):
+        if not rows or abs(rows[-1][0].y0 - line.y0) > min(rows[-1][0].height, line.height) * .34:
+            rows.append([])
+        rows[-1].append(line)
+    return ["    ".join(line.get_text().strip() for line in sorted(row, key=lambda line: line.x0))
+            for row in rows]
 
 
 def _looks_jammed(text: str) -> bool:
@@ -161,11 +138,11 @@ def reviewed_pdf_pages(data, originals, column_pages):
             compact_text = len("".join(text.split()))
             usable = (text.strip() and "(cid:" not in text
                       and compact_text >= .8 * max(compact_original, 1))
-            if usable and (_looks_jammed(original) or text.count(" ") >= original.count(" ")):
+            if usable:
                 result[index] = "\n".join([*links, text])
             elif _looks_jammed(original):
                 # Coordinates were unavailable but the run still lost its gaps.
-                result[index] = "\n".join([*links, repair_word_gaps(original)])
+                result[index] = repair_word_gaps(original)
     except (PDFException, ValueError, IndexError, KeyError):
         pass  # Keep the established extractor's text for unsupported PDFs.
     return result

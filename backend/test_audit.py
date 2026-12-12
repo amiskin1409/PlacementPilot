@@ -121,7 +121,7 @@ def test_pdf_font_runs_separate_title_and_stack():
     fragments = [(40, 200, "Archive Index"), (290, 200, "Python, SQL")]
     sections = evidence.resume_sections(restore_fragment_spacing(lines, fragments))
     assert sections["projects"] == ["Archive Index", "Stack: Python, SQL", "• Built a Python service."]
-    assert sections["education"] == ["Networks"]
+    assert sections["coursework"] == ["Networks"]
 
 
 def test_embedded_portfolio_link_is_recoverable_and_removable():

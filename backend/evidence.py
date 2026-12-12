@@ -11,14 +11,16 @@ from urllib.parse import urlsplit
 from .requirements_parser import parse_target
 from .metrics import measurements
 from .catalog import (
-    GROUP_LABELS, canonical, distinct, mentions, normalise_skill_names, skill_group,
-    skills_in, stack_skills,
+    TAXONOMY_VERSION, GROUP_LABELS, affirmative, canonical, distinct, mentions, normalise_skill_names, skill_group,
+    skills_in, skill_identity, stack_skills,
 )
 
 SECTIONS = {
+    "summary": ["summary", "professional summary", "profile", "career objective", "objective"],
+    "coursework": ["coursework", "relevant coursework", "academic coursework"],
     "education": [
         "education", "academic qualifications", "educational qualifications",
-        "academics", "coursework", "relevant coursework",
+        "academics",
     ],
     "skills": [
         "skills", "technical skills", "technical skill", "skills & tools",
@@ -59,7 +61,7 @@ HEADINGS = sorted(
     key=lambda item: len(item[0]),
     reverse=True,
 )
-ACTION = re.compile(r"\b(built|created|designed|implemented|developed|wrote|tested|deployed|integrated|maintained|optimized|automated|queried|used|refactored)\b", re.I)
+ACTION = re.compile(r"\b(built|created|designed|implemented|developed|wrote|tested|deployed|integrated|maintained|optimized|automated|queried|used|engineered|evaluated|performed|trained|tuned|modelled|modeled|refactored)\b", re.I)
 UNSUPPORTED = re.compile(r"\b(no|not|never|without|planning|plan to|hope to|want to|will|tutorial|learning to)\b", re.I)
 DEMO_JD = """Java Backend Internship
 Required skills: Java, SQL, REST APIs
@@ -126,9 +128,27 @@ def _heading(line: str):
     return None
 
 
+def normalized_list(content):
+    return ", ".join(normalise_skill_names(re.split(r"[,;]", content)))
+
+
+def reviewed_skill_lines(lines):
+    """Deduplicate explicit skill items across edited lines, retaining labels and order."""
+    seen = set()
+    cleaned = []
+    for line in lines:
+        label, sep, items = line.partition(":")
+        values = normalise_skill_names(re.split(r"[,;]", items if sep else line))
+        fresh = [value for value in values if value.casefold() not in seen]
+        if fresh:
+            seen.update(value.casefold() for value in fresh)
+            cleaned.append((label + ": " if sep else "") + ", ".join(fresh))
+    return cleaned
+
+
 def resume_sections(raw):
-    out = {k: [] for k in ["summary", *SECTIONS]}
-    section = "summary"
+    out = {k: [] for k in ["header", *SECTIONS]}
+    section = "header"
     for line in (raw or "").splitlines():
         line = line.strip()
         if not line:
@@ -146,8 +166,11 @@ def resume_sections(raw):
             if section == "projects":
                 pair = re.split(r"\s{3,}", line, maxsplit=1)
                 if len(pair) == 2 and not BULLET.match(line) and stack_like(pair[1]):
-                    out[section].extend([pair[0], "Stack: " + pair[1]])
+                    out[section].extend([pair[0], "Stack: " + normalized_list(pair[1])])
                     continue
+            if section == "skills" or (section == "projects" and STACK.match(line)):
+                label, sep, content = line.partition(":")
+                line = label + ": " + normalized_list(content) if sep else normalized_list(line)
             previous = out[section][-1] if out[section] else ""
             continuation = (section in ("projects", "experience") and not found and previous
                             and (ACTION.search(previous) or BULLET.match(previous))
@@ -163,7 +186,8 @@ def resume_sections(raw):
 
 
 def concrete(line):
-    return bool(ACTION.search(line) and len(line.split()) >= 6 and not UNSUPPORTED.search(line))
+    claim = affirmative(line)
+    return bool(ACTION.search(claim) and len(claim.split()) >= 4)
 
 
 STACK = re.compile(r"^(?:tech(?:nology)? stack|stack|technologies|tools(?: used)?)\s*:", re.I)
@@ -211,7 +235,7 @@ PROJECT_FIELDS = {
     "achievements": ("achievements", "results", "impact"),
 }
 
-SOURCE_ORDER = {"summary": 0, "skills": 1, "achievements": 1, "certifications": 1,
+SOURCE_ORDER = {"coursework": 2, "summary": 0, "skills": 1, "achievements": 1, "certifications": 1,
                 "education": 2, "projects": 3, "experience": 3, "other": 0}
 
 LEVEL_LABELS = {0: "No evidence", 1: "Listed", 2: "Associated",
@@ -292,28 +316,81 @@ def _evidence_level(best: dict, block: dict | None) -> int:
     return 1
 
 
+# Each concept needs an explicit action/object relationship within one clause.
+CONCEPTS = {name: re.compile(pattern, re.I) for name, pattern in {
+    "Algorithms": r"\b(?:binary search|merge sort|quicksort|dynamic programming|shortest[- ]path|breadth[- ]first search|depth[- ]first search)\b",
+    "Model Training": r"\b(?:trained|fitted)\s+(?:(?:a|an|the|machine learning|predictive|classification|regression|neural)\s+){0,4}(?:models?|classifiers?|networks?)\b",
+    "Machine Learning": r"\bsupervised machine learning\b",
+    "Database Design": r"\b(?:design\w*|engineer\w*|model\w*|creat\w*)\b.{0,45}\b(?:schemas?|relational models?)\b",
+    "Query Optimization": r"\b(?:optimi[sz]\w*|tun(?:e|ed|ing))\b.{0,60}\bquer(?:y|ies)\b|\bquery tuning\b",
+    "Model Evaluation": r"\b(?:evaluat\w*|assess\w*|benchmark\w*)\b.{0,45}\b(?:models?|classifiers?)\b|\b(?:precision|recall|f1[- ]score|roc[- ]auc)\b.{0,40}\b(?:recall|f1[- ]score|roc[- ]auc)\b",
+    "Data Visualization": r"\b(?:dashboard|chart|plot)s?\b.{0,50}\bvisuali[sz]\w*|\bvisuali[sz]\w*\b.{0,45}\b(?:data|trends|charts|dashboards)\b",
+    "API Design": r"\bdesign\w*\b.{0,35}\b(?:apis?|endpoints?)\b",
+    "Transactions": r"\b(?:commit and rollback|rollback and commit|transaction isolation|acid compliance)\b",
+}.items()}
+
+
+def evidence_terms(line):
+    terms = set(skills_in(line))
+    for clause in re.split(r"[;\n]|(?<=[.!?])\s+", affirmative(line)):
+        terms.update(skill for skill, pattern in CONCEPTS.items() if pattern.search(clause))
+    return terms
+
+
+def implemented(skill, line):
+    claim = affirmative(line)
+    if STACK.match(line):
+        return False
+    if skill == "Algorithms":
+        # Applying a library or mentioning an algorithm in another activity is
+        # weaker than implementing/designing a particular procedure.
+        return bool(re.search(
+            r"\b(?:implemented|designed|wrote|optimized|developed|built)\s+"
+            r"(?:(?:a|an|the|custom|new|iterative|recursive|graph|sorting|search)\s+){0,4}"
+            r"(?:algorithms?|binary search|merge sort|quicksort|dynamic programming|shortest[- ]path|"
+            r"breadth[- ]first search|depth[- ]first search)\b", claim, re.I))
+    words = set(re.findall(r"\b[\w+#]+\b", claim.casefold()))
+    return len(words) >= 4 and concrete(line)
+
+
+
+def evidence_index(snapshot):
+    index = {}
+    for section, lines in snapshot["sections"].items():
+        if section == "header":
+            continue
+        for line in lines:
+            for term in evidence_terms(line):
+                index.setdefault(term, []).append((section, line))
+    return index
+
+
 def evaluate(skill, snapshot):
     alternatives = re.split(r"\s+or\s+", skill, flags=re.I)
     if len(alternatives) > 1 and snapshot["decisions"].get(skill, {}).get("kind") != "confirmed":
         choices = [evaluate(option, snapshot) for option in alternatives]
         best = max(choices, key=lambda row: (row["level"], row["points"]))
-        return {**best, "skill": skill, "decision": snapshot["decisions"].get(skill, {}),
+        return {**best, "matched_option": best["skill"], "skill": skill, "decision": snapshot["decisions"].get(skill, {}),
                 "why": f"One alternative is sufficient. {best['why']}"}
     best = dict(points=0, excerpt="", source="", why="No matching skill evidence found.")
     best_rank = -1
-    for section, lines in snapshot["sections"].items():
-        for line in lines:
-            if not mentions(skill, line) or UNSUPPORTED.search(line):
-                continue
-            supported = section in ("projects", "experience", "education") and concrete(line)
-            points = 1 if supported else 0.5
-            rank = SOURCE_ORDER.get(section, 0)
-            # On equal evidence, prefer a project or experience line over a
-            # bare skills list so the stack stays attached to its project.
-            if (points, rank) > (best["points"], best_rank):
-                best = dict(points=points, excerpt=line, source=section,
-                            why="Named skill in a concrete activity." if supported else "Skill mentioned without a supporting activity.")
-                best_rank = rank
+    index = snapshot.get("_evidence_index")
+    if index is None:
+        index = evidence_index(snapshot)
+    candidates = index.get(canonical(skill), [])
+    if skill_identity(skill)["status"] == "provisional":
+        candidates = [(section, line) for section, lines in snapshot["sections"].items()
+                      for line in lines if section != "header" and mentions(skill, line)]
+    for section, line in candidates:
+        supported = section in ("projects", "experience", "education") and implemented(skill, line)
+        points = 1 if supported else 0.5
+        rank = SOURCE_ORDER.get(section, 0)
+        # On equal evidence, prefer a project or experience line over a
+        # bare skills list so the stack stays attached to its project.
+        if (points, rank) > (best["points"], best_rank):
+            best = dict(points=points, excerpt=line, source=section,
+                        why="Named skill in a concrete activity." if supported else "Skill mentioned without a supporting activity.")
+            best_rank = rank
     block = None
     if best["source"] == "projects":
         for candidate in project_blocks(snapshot["sections"]["projects"]):
@@ -332,6 +409,9 @@ def evaluate(skill, snapshot):
         level = _evidence_level(best, block)
         verification = "source text" if level else "none"
     return dict(skill=skill, decision=decision, level=level,
+                evidence_state=("missing" if not level else "demonstrated" if level >= 3 else
+                                "academic" if best["source"] in ("education", "coursework") else
+                                "associated" if best["source"] in ("projects", "experience") else "listed"),
                 level_label=LEVEL_LABELS[level], verification=verification, **best)
 
 
@@ -414,11 +494,8 @@ SCORE = re.compile(
     r"|\b\d{1,3}(?:\.\d+)?\s*%",
     re.I,
 )
-DATE_RANGE = re.compile(
-    r"\b(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?"
-    r"(?:19|20)\d{2}\b(?:\s*(?:-|–|—|to)\s*\b(?:19|20)\d{2}\b)?",
-    re.I,
-)
+MONTH_YEAR = r"(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?(?:19|20)\d{2}"
+DATE_RANGE = re.compile(rf"\b{MONTH_YEAR}\b(?:\s*(?:-|–|—|to)\s*(?:{MONTH_YEAR}|present|current)\b)?", re.I)
 CERT_WORD = re.compile(
     r"\b(?:certified|certificate|certification|credential|specialization|"
     r"nanodegree|course completion)\b",
@@ -485,7 +562,7 @@ def _redistribute_academic(out: dict) -> None:
 
 
 def _segments(line: str) -> list[str]:
-    return [part.strip() for part in re.split(r"\s*[|·•]\s*|\s+[–—]\s+", line) if part.strip()]
+    return [part.strip() for part in re.split(r"\s{3,}|\s*[|·•]\s*|\s+[–—]\s+(?!present\b|current\b|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\d{4})", line, flags=re.I) if part.strip()]
 
 
 def _is_subject(value: str) -> bool:
@@ -584,6 +661,13 @@ def certification_entries(lines: list[str]) -> list[dict]:
     seen: set[str] = set()
     for raw in lines or []:
         line = str(raw).strip().strip("•·-–— ")
+        metadata = re.match(r"^(?:issued by|issuer\s*:)\s*(.+)$", line, re.I)
+        if metadata and found:
+            value = metadata.group(1)
+            date = DATE_RANGE.search(value)
+            found[-1]["date"] = date.group() if date else found[-1]["date"]
+            found[-1]["issuer"] = value[:date.start()].strip(" ·|,-") if date else value
+            continue
         if not line or (_is_academic(line) and not CERT_WORD.search(line)):
             continue
         parts = [part.strip() for part in CERT_DELIM.split(line) if part.strip()]
@@ -624,10 +708,10 @@ def skill_inventory(sections: dict) -> dict:
             if stack_like(line) or STACK.match(line):
                 project.extend(technologies(line))
             if concrete(line) and not stack_like(line) and not STACK.match(line):
-                demonstrated.extend(skills_in(line))
+                demonstrated.extend(sorted(evidence_terms(line), key=str.casefold))
     for line in sections.get("experience", []) or []:
         if concrete(str(line)):
-            demonstrated.extend(skills_in(str(line)))
+            demonstrated.extend(sorted(evidence_terms(str(line)), key=str.casefold))
     lists = {
         "listed": normalise_skill_names(listed),
         "project": normalise_skill_names(project),
@@ -696,19 +780,23 @@ def profile_details(sections: dict) -> dict:
     sections = {key: [str(line) for line in (value or []) if str(line).strip()]
                 for key, value in (sections or {}).items()}
     education = education_entries(sections.get("education", []))
+    coursework = [item.strip() for line in sections.get("coursework", []) for item in re.split(r"[,;]", line) if item.strip()]
+    if len(education) == 1 and coursework:
+        education[0]["coursework"] = list(dict.fromkeys([*education[0]["coursework"], *coursework]))
     cert_lines = list(sections.get("certifications", []))
     cert_lines.extend(line for line in sections.get("achievements", []) if CERT_WORD.search(line))
     certifications = certification_entries(cert_lines)
     inventory = skill_inventory(sections)
     summary_lines = sections.get("summary", [])
-    header_lines = [line for line in summary_lines if _is_header_line(line)]
+    header_lines = sections.get("header", [line for line in summary_lines if _is_header_line(line)])
     summary_body = [line for line in summary_lines if line not in header_lines]
     experience_lines = sections.get("experience", [])
     blocks = project_blocks(sections.get("projects", []))
     return {
+        "catalogue_version": TAXONOMY_VERSION,
         "education": education,
         "certifications": certifications,
-        "coursework": distinct([item for entry in education for item in entry["coursework"]]),
+        "coursework": list(dict.fromkeys([*coursework, *(item for entry in education for item in entry["coursework"])])),
         "skills": inventory["groups"],
         "skill_evidence": {
             "listed": inventory["listed"],

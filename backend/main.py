@@ -139,7 +139,10 @@ def delete_account(body: AccountDeletion, response: Response, u=Depends(student)
 def workspace(u=Depends(student)):
     with engine.connect() as db:
         items = query(db, "SELECT id,title FROM analyses WHERE student=:id ORDER BY title,id", id=u["id"]).mappings().all()
-    return dict(email=u["email"], profile=json.loads(u["profile"]), items=items, role=ev.ROLE, sample=ev.DEMO_JD)
+    profile = json.loads(u["profile"])
+    if profile and (profile.get("details") or {}).get("catalogue_version") != ev.TAXONOMY_VERSION:
+        profile["details"] = ev.profile_details(profile.get("sections", {}))
+    return dict(email=u["email"], profile=profile, items=items, role=ev.ROLE, sample=ev.DEMO_JD)
 
 
 class Source(BaseModel):
@@ -242,6 +245,7 @@ def save_profile(body: Profile, u=Depends(student)):
     allowed = {"header", "summary", "other", *ev.SECTIONS}
     if not required <= body.sections.keys() <= allowed or not any(line.strip() for lines in body.sections.values() for line in lines):
         raise HTTPException(422, "Review the resume sections first.")
+    body.sections["skills"] = ev.reviewed_skill_lines(body.sections["skills"])
     profile = body.model_dump()
     profile["normalized_raw"] = profile.get("normalized_raw") or body.raw
     # Rebuild from the reviewed sections so the structured view always matches
@@ -390,7 +394,7 @@ def pdf(id: str, u=Depends(student)):
     for section, lines in ev.version(s).items():
         if not lines:
             continue
-        if section != "summary":
+        if section not in {"header", "summary"}:
             flow.append(Paragraph(section.title(), styles["Heading2"]))
         for line in lines:
             flow.extend([Paragraph(escape(line), styles["BodyText"]), Spacer(1, 3)])
