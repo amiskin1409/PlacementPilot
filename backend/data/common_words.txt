@@ -1,0 +1,111 @@
+# Common English and résumé words used only to restore lost word gaps.
+# One or more words per line; the loader splits on whitespace.
+a an the and or but if then than so such as because while when where which who whom whose
+is are was were be been being am do does did done have has had having can could should would will shall may might must
+i me my mine we us our ours you your yours he him his she her hers it its they them their theirs
+this that these those there here what who when where why how all any both each few more most other some such
+no not nor only own same too very just also even still yet ever never always often sometimes usually
+about above across after against along among around at before behind below beneath beside between beyond by
+down during except for from in inside into near of off on onto out outside over past since through throughout
+to toward under underneath until up upon with within without per via
+add added adding adds allow allowed allowing allows apply applied applies apply build built building builds
+create created creates creating design designed designing designs develop developed developing develops
+implement implemented implementing implements improve improved improves improving increase increased increases
+reduce reduced reduces reducing optimize optimized optimizes optimizing automate automated automates
+deploy deployed deploying deploys integrate integrated integrates integrating maintain maintained maintains
+test tested testing tests analyze analyzed analyzes analyzing analyse analysed analyses
+collaborate collaborated collaborates collaborating deliver delivered delivers delivering
+engineer engineered engineering launches launched launching migrate migrated migrating
+monitor monitored monitoring secure secured securing streamline streamlined streamlining
+support supported supporting write wrote written writing read run ran running start started starting
+stop stopped stopping update updated updating delete deleted deleting remove removed removing
+move moved moving merge merged merging commit committed committing branch branched branching
+manage managed managing lead led leading coordinate coordinated coordinating
+plan planned planning organize organized organizing document documented documenting
+research researched researching evaluate evaluated evaluating measure measured measuring
+track tracked tracking report reported reporting present presented presenting
+scale scaled scaling grow grew grown growing launch ship shipped shipping
+solve solved solving identify identified identifying resolve resolved resolving
+debug debugged debugging fix fixed fixing refactor refactored refactoring
+review reviewed reviewing approve approved approving
+project projects application applications system systems service services platform platforms
+tool tools data database databases user users customer customers student students
+team teams feature features product products website websites web app apps mobile desktop
+backend frontend full stack api apis rest restful endpoint endpoints server servers
+client clients cloud deployment deployments pipeline pipelines model models machine learning
+deep neural network networks algorithm algorithms analysis analytics visualization
+dashboard dashboards report reports reporting query queries schema schemas table tables
+index indexes indexing storage cache caching queue queues message messages event events
+stream streams streaming batch real time scalable distributed microservice microservices
+authentication authorization security encryption unit integration end continuous delivery
+monitoring logging alerting performance optimization latency throughput reliability
+availability scalability maintainability documentation design architecture implementation
+development engineering computer science information technology software hardware operating
+object oriented programming structures management business intelligence artificial natural
+language processing vision recognition prediction classification regression clustering
+recommendation detection segmentation generation retrieval augmented prompt fine tuning
+inference training evaluation metrics accuracy precision recall score scores result results
+impact growth revenue cost costs hours days weeks months years percent percentage number numbers
+volume requests records transactions documents images videos files lines code codebase
+library libraries framework frameworks package packages module modules function functions
+class classes method methods type types string strings integer boolean array arrays
+list lists dictionary dictionaries loop loops condition conditions exception exceptions
+error errors bug bugs deploy build write read create update delete add remove move merge
+commit branch repository repositories version versions release releases production staging
+environment environments config configuration settings variables secret secrets key keys
+token tokens login logout signup sign register registration session sessions cookie cookies
+request requests response responses payload payloads header headers body route routes
+routing controller controllers middleware handler handlers factory factories singleton
+pattern patterns monolith container containers docker kubernetes orchestration virtual
+instance instances cluster clusters node nodes pod pods load balancer gateway proxy firewall
+subnet vpc region zone backup restore disaster recovery migration migrations replication
+sharding partitioning consistency partition tolerance acid transaction transactions
+isolation durability normalization denormalization join joins aggregate aggregation
+group grouping sort sorting filter filtering pagination search searching autocomplete
+personalization notification notifications email emails sms push webhook webhooks
+third party external internal public private secure hashing salt password passwords
+oauth jwt sso rbac role roles permission permissions access control policy policies
+audit audits tracing alerts incident incidents oncall root cause postmortem runbook
+runbooks automation script scripts shell bash powershell python java javascript typescript
+sql nosql html css react angular vue express django flask spring boot fastapi postgresql
+mysql sqlite mongodb redis kafka rabbitmq elasticsearch terraform ansible jenkins github
+gitlab actions aws azure gcp lambda cloudfront cloudwatch prometheus grafana nginx
+linux unix windows macos android ios flutter swift kotlin dart pandas numpy scipy
+matplotlib seaborn plotly tensorflow pytorch keras opencv nltk spacy huggingface
+transformers langchain langgraph faiss chroma pinecone qdrant weaviate milvus openai
+anthropic gemini ollama groq vllm litellm rag llm llms gpt embedding embeddings
+vector vectors semantic hybrid reranking agent agents agentic multi orchestrator
+workflow workflows calling memory planning reasoning guardrails observability
+hallucination multimodal quantization serving lora qlora peft dataset datasets
+validation metric confusion matrix overfitting underfitting regularization
+hyperparameter cross feature selection extraction transformation loading etl elt
+warehouse lake lakehouse airflow dbt spark pyspark hadoop hive hbase cassandra
+snowflake bigquery databricks tableau powerbi excel statistics probability hypothesis
+experiment forecasting series anomaly supervised unsupervised semi self transfer
+federated explainable interpretable fairness bias privacy differential adversarial
+robust robustness efficient low high parallel concurrent asynchronous synchronous
+driven serverless first headless responsive accessible accessibility usability ux ui
+wireframe prototype figma sketch adobe photoshop illustrator journey persona
+feedback iteration agile scrum kanban sprint backlog story stories epic roadmap
+milestone deliverable stakeholder requirement requirements specification technical
+communication collaboration leadership ownership mentorship problem solving critical
+thinking analytical detail motivated proactive adaptable flexible creative curious
+passionate results portfolio profit loss calculation asset allocation historical
+tracking including included include includes within across various multiple several additional new existing
+current previous next first second third final initial main key core primary
+global local internal external online offline digital automated intelligent
+smart modern advanced basic simple complex large small high low fast slow
+easy hard robust reliable secure efficient effective accurate clear clean
+well poorly successfully quickly directly indirectly fully partially
+end to end back front full time part remote hybrid onsite
+internship intern internships experience experiences employment employer
+company organization institute university college school academy
+degree bachelor master doctorate diploma certificate certification
+certifications course courses coursework semester academic grade grades
+cgpa gpa percentage marks score board secondary higher senior junior
+year first second third fourth final present current expected
+responsibility responsibilities achievement achievements award awards honor honors
+publication publications volunteer extracurricular activity activities
+skills skill technical technologies technology tools frameworks languages
+summary profile objective about contact references interests
+phone mobile email address linkedin github gitlab portfolio website

@@ -189,7 +189,8 @@ def ats_checks(profile: dict, target: dict | None = None) -> dict:
         has("education") and has("skills") and (has("projects") or has("experience")),
         "Education, Skills and Projects/Experience are present.",
         "Add clearly labelled Education, Skills and Projects sections.", 3)
-    headings = sum(1 for key in ("education", "skills", "projects", "experience", "achievements") if has(key))
+    headings = sum(1 for key in ("education", "skills", "projects", "experience",
+                                 "achievements", "certifications") if has(key))
     add("format", "headings", "Recognisable headings", headings >= 3,
         f"{headings} standard section headings detected.",
         "Use standard headings so parsers can find your sections.", 2)

@@ -24,7 +24,7 @@ from sqlalchemy.exc import IntegrityError
 
 from starlette.concurrency import run_in_threadpool
 
-from .documents import page_text
+from .documents import page_text, reviewed_pdf_pages
 from .ocr import OcrUnavailable, recognize_pages
 from .db import engine
 from .deps import digest, password_hash, query, student
@@ -149,6 +149,8 @@ class Source(BaseModel):
 class Profile(Source):
     column_pages: list[int] = Field(default_factory=list, max_length=40)
     sections: dict[str, list[str]]
+    normalized_raw: str = ""
+    details: dict | None = None
 
 
 @app.post("/api/parse/resume")
@@ -161,7 +163,7 @@ def parse_target(body: Source, u=Depends(student)):
     return ev.parse_target(body.raw)
 
 
-async def document_text(file: UploadFile, allow_txt: bool = False, column_pages=None) -> str:
+async def document_text(file: UploadFile, allow_txt: bool = False, column_pages=None, reviewed_pages=None) -> str:
     data = await file.read(5_000_001)
     if len(data)>5_000_000:
         raise HTTPException(413, "Upload a file under 5 MB or paste its text.")
@@ -184,6 +186,8 @@ async def document_text(file: UploadFile, allow_txt: bool = False, column_pages=
                 for index, text in zip(scans, recognized):
                     pages[index] = text
             raw = "\n".join(pages)
+            if reviewed_pages is not None:
+                reviewed_pages.extend(await run_in_threadpool(reviewed_pdf_pages, data, pages, column_pages or []))
         elif name.endswith(".docx"):
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
                 if "word/document.xml" not in archive.namelist():
@@ -222,17 +226,43 @@ async def read_document(file: UploadFile, u=Depends(student)):
 @app.post("/api/upload")
 async def upload(file: UploadFile, u=Depends(student)):
     column_pages = []
-    raw = await document_text(file, allow_txt=True, column_pages=column_pages)
-    return dict(raw=raw, sections=ev.resume_sections(raw), column_pages=column_pages)
+    reviewed_pages = []
+    raw = await document_text(file, allow_txt=True, column_pages=column_pages, reviewed_pages=reviewed_pages)
+    # Keep the untouched upload in ``raw`` and parse the repaired reading order
+    # in ``normalized_raw`` so a candidate can compare both.
+    normalized_raw = "\n".join(reviewed_pages) or raw
+    sections = ev.resume_sections(normalized_raw)
+    return dict(raw=raw, normalized_raw=normalized_raw, sections=sections,
+                column_pages=column_pages, details=ev.profile_details(sections))
 
 
 @app.put("/api/profile")
 def save_profile(body: Profile, u=Depends(student)):
-    if set(body.sections) - {"other"} != {"summary", *ev.SECTIONS} or not any(line.strip() for lines in body.sections.values() for line in lines):
+    required = {"summary", "education", "skills", "projects", "experience", "achievements"}
+    allowed = {"header", "summary", "other", *ev.SECTIONS}
+    if not required <= body.sections.keys() <= allowed or not any(line.strip() for lines in body.sections.values() for line in lines):
         raise HTTPException(422, "Review the resume sections first.")
+    profile = body.model_dump()
+    profile["normalized_raw"] = profile.get("normalized_raw") or body.raw
+    # Rebuild from the reviewed sections so the structured view always matches
+    # the text the student is about to use.
+    profile["details"] = ev.profile_details(body.sections)
     with engine.begin() as db:
-        query(db, "UPDATE students SET profile=:profile WHERE id=:id", profile=body.model_dump_json(), id=u["id"])
+        query(db, "UPDATE students SET profile=:profile WHERE id=:id", profile=json.dumps(profile), id=u["id"])
     return {"ok": True}
+
+
+class SummaryRequest(BaseModel):
+    sections: dict[str, list[str]]
+
+
+@app.post("/api/profile/summary-suggestion")
+def summary_suggestion(body: SummaryRequest, u=Depends(student)):
+    """Optional AI draft. It is never saved until the student approves it."""
+    result = ev.summary_suggestion(body.sections)
+    if not result:
+        raise HTTPException(503, "AI summary is not configured. Write your own summary or configure a provider.")
+    return result
 
 
 class CheckerReference(BaseModel):

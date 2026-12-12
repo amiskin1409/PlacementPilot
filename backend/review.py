@@ -77,7 +77,8 @@ def build_review(snapshot: dict, insight: dict, role_name: str = "selected role"
                 "evidence": row.get("excerpt") or "",
             }
         )
-    lines = [line for key in ("projects", "experience", "achievements") for line in sections.get(key, [])]
+    lines = [line for key in ("projects", "experience", "achievements", "certifications")
+             for line in sections.get(key, [])]
     metric_lines = sum(1 for line in lines if measurements(line))
     if metric_lines:
         plus.append(
@@ -197,6 +198,7 @@ def build_review(snapshot: dict, insight: dict, role_name: str = "selected role"
         "experience": [_tidy(line)[0] for line in (sections.get("experience", []) or [])],
         "education": [line for line in (sections.get("education", []) or []) if str(line).strip()],
         "achievements": [line for line in (sections.get("achievements", []) or []) if str(line).strip()],
+        "certifications": [line for line in (sections.get("certifications", []) or []) if str(line).strip()],
         "other": list(sections.get("other", [])),
         "to_learn": missing,
     }

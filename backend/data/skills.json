@@ -135,6 +135,9 @@
       "aliases": [
         "postgres",
         "postgresql",
+        "postgressql",
+        "postgres sql",
+        "postgre sql",
         "psql"
       ],
       "category": "database",
@@ -158,7 +161,9 @@
       "name": "SQLite",
       "aliases": [
         "sqlite",
-        "sqlite3"
+        "sqlite3",
+        "sqllite",
+        "sq lite"
       ],
       "category": "database",
       "related": {
@@ -1170,7 +1175,9 @@
     {
       "name": "FastAPI",
       "aliases": [
-        "fastapi"
+        "fastapi",
+        "fast api",
+        "fast-api"
       ],
       "category": "backend",
       "related": {},
@@ -3416,6 +3423,10 @@
       "category": "data",
       "aliases": [
         "scikit-learn",
+        "scikit learn",
+        "scikit-lean",
+        "scikitlearn",
+        "scikit",
         "sklearn"
       ],
       "related": {},

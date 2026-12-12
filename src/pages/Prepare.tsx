@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Analysis, Fields, Role, RoleFitList, Workspace } from '../api'
+import type { Analysis, Fields, ProfileDetails, Role, RoleFitList, Workspace } from '../api'
 import { api } from '../api'
 import { JourneySteps, Bar, ErrorNote, FieldEditor, Panel, Ring, Tag } from '../components'
 
@@ -52,6 +52,37 @@ function ReviewClauses({ fields, change }: {fields: Fields; change: (fields: Fie
   </div>
 }
 
+function ParsedDetails({ details }: { details: ProfileDetails }) {
+  const groups = Object.entries(details.skills).filter(([, values]) => values.length > 0)
+  return <Panel title="Structured reading" eyebrow="WHAT WE UNDERSTOOD">
+    {details.summary.present
+      ? <p className="muted">Summary: {details.summary.lines.join(' ')}</p>
+      : <p className="muted">{details.summary.empty_message}</p>}
+    {details.education.map((entry, index) => <div key={index}>
+      <strong>{entry.institution || 'Education'}</strong>
+      <p>{[entry.degree, entry.score, entry.dates, entry.location].filter(Boolean).join(' · ') || 'No degree details found.'}</p>
+      {entry.coursework.length > 0 && <p className="muted">Coursework: {entry.coursework.join(', ')}</p>}
+    </div>)}
+    {details.certifications.length > 0 && <div>
+      <strong>Certifications</strong>
+      <ul>{details.certifications.map((item, index) => <li key={index}>
+        {[item.title, item.issuer, item.date].filter(Boolean).join(' · ')}
+      </li>)}</ul>
+    </div>}
+    {groups.length > 0 && <div>
+      <strong>Skills by area</strong>
+      {groups.map(([label, values]) => <p key={label} className="muted">{label}: {values.join(', ')}</p>)}
+    </div>}
+    <p className="muted">{details.experience.present
+      ? `Experience entries: ${details.experience.lines.length}`
+      : details.experience.empty_message}</p>
+    <p className="fine-print">
+      {details.projects.length} project(s). Listed skills are kept separate from project stacks
+      and from skills demonstrated in a concrete bullet.
+    </p>
+  </Panel>
+}
+
 export default function PreparePage({
   entry,
   roles,
@@ -72,8 +103,10 @@ export default function PreparePage({
   const hasSaved = Boolean(workspace.profile.raw)
   const [step, setStep] = useState(hasSaved ? (entry === 'target' ? 3 : 2) : 1)
   const [raw, setRaw] = useState(workspace.profile.raw ?? '')
+  const [normalizedRaw, setNormalizedRaw] = useState(workspace.profile.normalized_raw ?? '')
   const [columnPages, setColumnPages] = useState(workspace.profile.column_pages ?? [])
   const [sections, setSections] = useState<Fields | null>(workspace.profile.sections ?? null)
+  const [details, setDetails] = useState<ProfileDetails | null>(workspace.profile.details ?? null)
   const [fit, setFit] = useState<RoleFitList | null>(null)
   const [filename, setFilename] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
@@ -99,7 +132,9 @@ export default function PreparePage({
   useEffect(() => {
     setColumnPages(workspace.profile.column_pages ?? [])
     setRaw(workspace.profile.raw ?? '')
+    setNormalizedRaw(workspace.profile.normalized_raw ?? '')
     setSections(workspace.profile.sections ?? null)
+    setDetails(workspace.profile.details ?? null)
   }, [workspace])
 
   useEffect(() => {
@@ -140,12 +175,14 @@ export default function PreparePage({
     return run(async () => {
       const form = new FormData()
       form.append('file', file)
-      const result = await api<{ raw: string; sections: Fields; column_pages?: number[] }>('upload', 'POST', form)
+      const result = await api<{ raw: string; normalized_raw?: string; sections: Fields; details?: ProfileDetails; column_pages?: number[] }>('upload', 'POST', form)
       setFilename(file.name)
       setStep(2)
       setColumnPages(result.column_pages ?? [])
       setRaw(result.raw)
+      setNormalizedRaw(result.normalized_raw ?? result.raw)
       setSections(result.sections)
+      setDetails(result.details ?? null)
       setNote('')
     })
   }
@@ -162,7 +199,7 @@ export default function PreparePage({
   async function saveResume() {
     if (!sections) return
     return run(async () => {
-      await api('profile', 'PUT', { raw, sections, column_pages: columnPages })
+      await api('profile', 'PUT', { raw, normalized_raw: normalizedRaw || raw, sections, details, column_pages: columnPages })
       await reload()
       setStep(3)
       setNote('Résumé saved. Add the job you want to compare it with.')
@@ -300,7 +337,9 @@ export default function PreparePage({
                 onChange={(event) => {
                   setColumnPages([])
                   setRaw(event.target.value)
+                  setNormalizedRaw(event.target.value)
                   setSections(null)
+                  setDetails(null)
                   setFilename('')
                 }}
               />
@@ -334,6 +373,8 @@ export default function PreparePage({
             </div>
           </Panel>
 
+          {details && <ParsedDetails details={details} />}
+
           <Panel title="Add anything the parser missed" eyebrow="UPLOAD OR TYPE">
             <p className="muted">
               PDFs with two columns, tables or unusual headings are often read badly.
@@ -347,7 +388,8 @@ export default function PreparePage({
                   <option value="projects">Projects</option>
                   <option value="experience">Experience / internship</option>
                   <option value="skills">Skills</option>
-                  <option value="achievements">Achievements / certifications</option>
+                  <option value="certifications">Certifications</option>
+                  <option value="achievements">Achievements</option>
                   <option value="education">Education</option>
                   <option value="summary">Summary / profile</option>
                 </select>

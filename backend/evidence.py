@@ -3,13 +3,17 @@
 The original Phase 1 review keeps its strict 1 / 0.5 / 0 model. The broader
 catalogue lives in catalog.py and is shared with matching, roadmaps and jobs.
 """
+import json
 import re
 import unicodedata
 from urllib.parse import urlsplit
 
 from .requirements_parser import parse_target
 from .metrics import measurements
-from .catalog import canonical, distinct, mentions, skills_in, stack_skills
+from .catalog import (
+    GROUP_LABELS, canonical, distinct, mentions, normalise_skill_names, skill_group,
+    skills_in, stack_skills,
+)
 
 SECTIONS = {
     "education": [
@@ -35,11 +39,16 @@ SECTIONS = {
         "relevant experience", "work history", "industrial experience", "training",
     ],
     "achievements": [
-        "achievements", "awards", "certifications", "awards & achievements",
-        "certifications & awards", "certifications and awards",
+        "achievements", "awards", "awards & achievements",
         "honors & awards", "honours & awards", "accomplishments",
         "positions of responsibility", "extra-curricular", "extracurricular",
-        "publications", "volunteer experience", "certifications & training",
+        "publications", "volunteer experience",
+    ],
+    "certifications": [
+        "certifications", "certification", "certificates", "certificate",
+        "licenses & certifications", "licenses and certifications",
+        "certifications & awards", "certifications and awards",
+        "certifications & training", "certifications and training",
     ],
 }
 
@@ -149,6 +158,7 @@ def resume_sections(raw):
                 out[section][-1] = previous[:-1] + line if previous.endswith("-") else previous + " " + line
             else:
                 out[section].append(line)
+    _redistribute_academic(out)
     return out
 
 
@@ -201,8 +211,8 @@ PROJECT_FIELDS = {
     "achievements": ("achievements", "results", "impact"),
 }
 
-SOURCE_ORDER = {"summary": 0, "skills": 1, "achievements": 1, "education": 2,
-                "projects": 3, "experience": 3, "other": 0}
+SOURCE_ORDER = {"summary": 0, "skills": 1, "achievements": 1, "certifications": 1,
+                "education": 2, "projects": 3, "experience": 3, "other": 0}
 
 LEVEL_LABELS = {0: "No evidence", 1: "Listed", 2: "Associated",
                 3: "Demonstrated", 4: "Detailed evidence"}
@@ -376,3 +386,354 @@ def version(s):
         else:
             sections.setdefault("confirmed evidence", []).append(item["after"])
     return sections
+
+
+# ---------------------------------------------------------------------------
+# Structured profile details
+#
+# The section splitter is deliberately conservative. These helpers add a
+# second, semantic pass: academic lines are grouped by institution, credentials
+# stay out of education, and skills keep their evidence level (listed, project
+# stack, or demonstrated in a concrete activity).
+# ---------------------------------------------------------------------------
+
+INSTITUTION = re.compile(
+    r"\b(?:institute|university|college|school|academy|polytechnic|iit|nit|iiit|bits)\b",
+    re.I,
+)
+DEGREE = re.compile(
+    r"\b(?:bachelor(?:'?s)?|master(?:'?s)?|b\.?\s?tech|m\.?\s?tech|"
+    r"b\.?\s?sc|m\.?\s?sc|bca|mca|mba|ph\.?\s?d|diploma|intermediate|"
+    r"higher secondary|class\s+(?:x|xi|xii)|1[02]th)\b",
+    re.I,
+)
+DEGREE_SHORT = re.compile(r"\b(?:B\.?\s?E\.?|M\.?\s?E\.?|B\.?\s?Tech\.?|M\.?\s?Tech\.?)\b")
+SCORE = re.compile(
+    r"\b(?:cgpa|sgpa|gpa|percentage)\b"
+    r"|(?<![\d.])\d{1,2}(?:\.\d+)?\s*/\s*(?:10|4)(?![\d.])"
+    r"|\b\d{1,3}(?:\.\d+)?\s*%",
+    re.I,
+)
+DATE_RANGE = re.compile(
+    r"\b(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?"
+    r"(?:19|20)\d{2}\b(?:\s*(?:-|–|—|to)\s*\b(?:19|20)\d{2}\b)?",
+    re.I,
+)
+CERT_WORD = re.compile(
+    r"\b(?:certified|certificate|certification|credential|specialization|"
+    r"nanodegree|course completion)\b",
+    re.I,
+)
+CERT_ISSUER = re.compile(
+    r"\b(?:Coursera|Udemy|NPTEL|edX|Google|Microsoft|Amazon|AWS|IBM|Oracle|"
+    r"Meta|Cisco|Forage|HackerRank|freeCodeCamp|Infosys|TCS|Wipro|Accenture|"
+    r"Simplilearn|Great Learning|Scaler|upGrad)\b",
+    re.I,
+)
+CERT_DELIM = re.compile(r"\s*[|•·]\s*|\s+[–—]\s+|\s+-\s+")
+COURSEWORK_LABEL = re.compile(r"^(?:relevant\s+)?coursework\s*[:\-–—]\s*(.*)$", re.I)
+LOCATION = re.compile(r"^[A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+)*,\s*[A-Z][A-Za-z.' -]+$")
+CS_SUBJECTS = {
+    "data structures", "data structure", "algorithms", "algorithm", "dsa",
+    "object oriented programming", "object-oriented programming", "oop",
+    "operating systems", "operating system", "os",
+    "database management systems", "database management system", "dbms",
+    "computer networks", "networking", "networks", "software engineering",
+    "theory of computation", "discrete mathematics", "linear algebra",
+    "calculus", "probability", "statistics", "machine learning",
+    "artificial intelligence", "compiler design", "digital logic",
+    "microprocessors", "computer architecture", "data science",
+    "web development", "cloud computing", "cyber security",
+}
+
+
+def _is_institution(line: str) -> bool:
+    return bool(INSTITUTION.search(line)) and not BULLET.match(line)
+
+
+def _is_degree(line: str) -> bool:
+    return bool(DEGREE.search(line) or DEGREE_SHORT.search(line))
+
+
+def _is_score(line: str) -> bool:
+    return bool(SCORE.search(line))
+
+
+def _is_academic(line: str, allow_institution: bool = True) -> bool:
+    if CERT_WORD.search(line) and not (_is_degree(line) or _is_score(line)):
+        return False
+    return _is_degree(line) or _is_score(line) or (allow_institution and _is_institution(line))
+
+
+def _redistribute_academic(out: dict) -> None:
+    """Move degree/CGPA lines out of credentials and achievements.
+
+    Some PDFs export a degree and CGPA after the certifications block. They are
+    still education facts, so they belong with the institution rather than
+    under certificates. Certificates themselves are left untouched.
+    """
+    education = out.setdefault("education", [])
+    for key in ("certifications", "achievements", "other"):
+        keep = []
+        for line in out.get(key, []):
+            allow_institution = key == "certifications"
+            if _is_academic(line, allow_institution=allow_institution):
+                education.append(line)
+            else:
+                keep.append(line)
+        out[key] = keep
+
+
+def _segments(line: str) -> list[str]:
+    return [part.strip() for part in re.split(r"\s*[|·•]\s*|\s+[–—]\s+", line) if part.strip()]
+
+
+def _is_subject(value: str) -> bool:
+    text = value.strip(" .;:").casefold()
+    return text in CS_SUBJECTS
+
+
+def _coursework_items(line: str) -> list[str] | None:
+    match = COURSEWORK_LABEL.match(line.strip())
+    if match:
+        content = match.group(1)
+        return [part.strip() for part in re.split(r"[,;|]", content) if part.strip()]
+    parts = [part.strip() for part in re.split(r"[,;|]", line) if part.strip()]
+    if len(parts) >= 2 and all(_is_subject(part) for part in parts):
+        return parts
+    return None
+
+
+def _new_education() -> dict:
+    return {
+        "institution": "", "degree": "", "dates": "", "location": "",
+        "score": "", "coursework": [], "details": [], "lines": [],
+    }
+
+
+def _assign_education(entry: dict, line: str) -> None:
+    if not line:
+        return
+    if line not in entry["lines"]:
+        entry["lines"].append(line)
+    coursework = _coursework_items(line)
+    if coursework is not None:
+        entry["coursework"].extend(item for item in coursework if item not in entry["coursework"])
+    elif _is_degree(line):
+        entry["degree"] = line if not entry["degree"] else entry["degree"] + "; " + line
+    elif _is_score(line):
+        entry["score"] = line if not entry["score"] else entry["score"] + "; " + line
+    elif DATE_RANGE.fullmatch(line.strip()) or (DATE_RANGE.search(line) and len(line.split()) <= 4):
+        entry["dates"] = line
+    elif LOCATION.fullmatch(line.strip()):
+        entry["location"] = line.strip()
+    elif not _is_institution(line):
+        entry["details"].append(line)
+
+
+def _merge_orphan_education(entries: list[dict]) -> list[dict]:
+    housed = [entry for entry in entries if entry["institution"]]
+    if not housed:
+        return entries
+    for entry in entries:
+        if entry["institution"]:
+            continue
+        target = housed[0]
+        for key in ("degree", "dates", "location", "score"):
+            if entry[key]:
+                target[key] = (target[key] + "; " if target[key] else "") + entry[key]
+        for key in ("coursework", "details", "lines"):
+            for value in entry[key]:
+                if value not in target[key]:
+                    target[key].append(value)
+    return [entry for entry in entries if entry["institution"] or not housed]
+
+
+def education_entries(lines: list[str]) -> list[dict]:
+    entries: list[dict] = []
+    current = None
+    for raw in lines or []:
+        line = str(raw).strip()
+        if not line:
+            continue
+        pieces = _segments(line)
+        institution = next((piece for piece in pieces if _is_institution(piece)), "")
+        if institution:
+            if (current is None
+                    or (current["institution"] and institution.casefold() != current["institution"].casefold())):
+                current = _new_education()
+                entries.append(current)
+            current["institution"] = institution
+            if line not in current["lines"]:
+                current["lines"].append(line)
+            pieces = [piece for piece in pieces if piece != institution]
+        elif current is None:
+            current = _new_education()
+            entries.append(current)
+        for piece in pieces:
+            _assign_education(current, piece)
+    entries = _merge_orphan_education(entries)
+    for entry in entries:
+        entry["coursework"] = distinct(entry["coursework"])
+        entry["degree"] = entry["degree"].strip(" ;")
+    return [entry for entry in entries if any(entry.values())]
+
+
+def certification_entries(lines: list[str]) -> list[dict]:
+    found: list[dict] = []
+    seen: set[str] = set()
+    for raw in lines or []:
+        line = str(raw).strip().strip("•·-–— ")
+        if not line or (_is_academic(line) and not CERT_WORD.search(line)):
+            continue
+        parts = [part.strip() for part in CERT_DELIM.split(line) if part.strip()]
+        date = DATE_RANGE.search(line)
+        issued = date.group() if date else ""
+        title = parts[0] if parts else line
+        issuer = ""
+        for part in parts[1:]:
+            if DATE_RANGE.fullmatch(part.strip()):
+                continue
+            if part != title:
+                issuer = part
+                break
+        if not issuer:
+            match = CERT_ISSUER.search(line)
+            if match:
+                issuer = match.group()
+        if issued:
+            title = re.sub(r"[\s,|·–—-]*" + re.escape(issued) + r"\s*$", "", title).strip(" ,|·-–—")
+            issuer = re.sub(r"[\s,|·–—-]*" + re.escape(issued) + r"\s*$", "", issuer).strip(" ,|·-–—")
+        title = title or line
+        key = title.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        found.append({"title": title, "issuer": issuer, "date": issued, "raw": line})
+    return found
+
+
+def skill_inventory(sections: dict) -> dict:
+    listed: list[str] = []
+    project: list[str] = []
+    demonstrated: list[str] = []
+    for line in sections.get("skills", []) or []:
+        listed.extend(technologies(str(line)))
+    for block in project_blocks(sections.get("projects", []) or []):
+        for line in block["lines"]:
+            if stack_like(line) or STACK.match(line):
+                project.extend(technologies(line))
+            if concrete(line) and not stack_like(line) and not STACK.match(line):
+                demonstrated.extend(skills_in(line))
+    for line in sections.get("experience", []) or []:
+        if concrete(str(line)):
+            demonstrated.extend(skills_in(str(line)))
+    lists = {
+        "listed": normalise_skill_names(listed),
+        "project": normalise_skill_names(project),
+        "demonstrated": normalise_skill_names(demonstrated),
+    }
+    groups = {key: [] for key in GROUP_LABELS}
+    for skill in distinct([*lists["listed"], *lists["project"], *lists["demonstrated"]]):
+        groups.setdefault(skill_group(skill), []).append(skill)
+    lists["groups"] = groups
+    lists["all"] = distinct([value for key in ("listed", "project", "demonstrated")
+                             for value in lists[key]])
+    return lists
+
+
+def summary_suggestion(sections: dict) -> dict | None:
+    """Ask the configured provider for a summary built only from read facts.
+
+    The result is a suggestion, never a saved fact. Without a provider the
+    caller gets ``None`` and the interface keeps the empty state.
+    """
+    if any(str(line).strip() and not _is_header_line(str(line))
+           for line in sections.get("summary", []) or []):
+        return {"text": "", "label": "A summary already exists. Edit it instead.",
+                "requires_approval": True, "provider": "rules"}
+    from . import llm
+    if not llm.settings()["enabled"]:
+        return None
+    facts = {
+        "skills": skill_inventory(sections)["all"],
+        "projects": [block["title"] for block in project_blocks(sections.get("projects", []) or [])
+                     if block["title"]],
+        "education": [entry["degree"] for entry in education_entries(sections.get("education", []) or [])
+                      if entry["degree"]],
+        "experience": [str(line) for line in sections.get("experience", []) or [] if str(line).strip()],
+    }
+    data = llm.chat_json(
+        "Write a two-sentence résumé summary using only the supplied facts. "
+        "Never invent employers, metrics, dates, degrees or technologies. "
+        "Return only a JSON object with one string field named summary.",
+        json.dumps(facts, ensure_ascii=False),
+    )
+    text = (data or {}).get("summary", "").strip()
+    if not text:
+        return None
+    known = {skill.casefold() for skill in facts["skills"]}
+    if any(skill.casefold() not in known for skill in skills_in(text)):
+        return None
+    return {"text": text, "label": "AI suggestion — review and approve before saving.",
+            "requires_approval": True, "provider": "llm"}
+
+
+CONTACT_LINE = re.compile(
+    r"@|https?://|www\.|\+?\d[\d\s().-]{8,}\d|linkedin|github|gitlab", re.I
+)
+
+
+def _is_header_line(line: str) -> bool:
+    """Names, email addresses and phone numbers are a header, not a summary."""
+    text = line.strip()
+    if CONTACT_LINE.search(text):
+        return True
+    return len(text.split()) <= 3 and not re.search(r"[.!?]", text)
+
+
+def profile_details(sections: dict) -> dict:
+    sections = {key: [str(line) for line in (value or []) if str(line).strip()]
+                for key, value in (sections or {}).items()}
+    education = education_entries(sections.get("education", []))
+    cert_lines = list(sections.get("certifications", []))
+    cert_lines.extend(line for line in sections.get("achievements", []) if CERT_WORD.search(line))
+    certifications = certification_entries(cert_lines)
+    inventory = skill_inventory(sections)
+    summary_lines = sections.get("summary", [])
+    header_lines = [line for line in summary_lines if _is_header_line(line)]
+    summary_body = [line for line in summary_lines if line not in header_lines]
+    experience_lines = sections.get("experience", [])
+    blocks = project_blocks(sections.get("projects", []))
+    return {
+        "education": education,
+        "certifications": certifications,
+        "coursework": distinct([item for entry in education for item in entry["coursework"]]),
+        "skills": inventory["groups"],
+        "skill_evidence": {
+            "listed": inventory["listed"],
+            "project": inventory["project"],
+            "demonstrated": inventory["demonstrated"],
+        },
+        "normalized_skills": inventory["all"],
+        "projects": [
+            {"title": block["title"] or "Untitled project",
+             "technologies": describe_project(block)["technologies"]}
+            for block in blocks
+        ],
+        "summary": {
+            "present": bool(summary_body),
+            "lines": summary_body,
+            "header": header_lines,
+            "suggestion": None,
+            "suggestion_requires_approval": True,
+            "empty_message": "" if summary_body else
+            "No professional summary was found. Add one only if you can support it with your own work.",
+        },
+        "experience": {
+            "present": bool(experience_lines),
+            "lines": experience_lines,
+            "empty_message": "" if experience_lines else
+            "No professional experience listed. Academic projects are kept separate and are not employment.",
+        },
+    }

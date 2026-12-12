@@ -155,6 +155,8 @@ def scan(line: str):
 def mentions(skill: str, line: str) -> bool:
     if " or " in skill.lower():
         return any(mentions(option, line) for option in re.split(r"\s+or\s+", skill, flags=re.I))
+    if skill == "C and C++":
+        return mentions("C", line) and mentions("C++", line)
     line, skills = scan(line)
     if skill not in SKILLS:
         return bool(re.search(r"(?<!\w)" + re.escape(skill) + r"(?!\w)", line, re.I))
@@ -168,9 +170,22 @@ def mentions(skill: str, line: str) -> bool:
     return False
 
 
+# Combined language names are normalised for display while scans still return
+# both languages separately ("C" and "C++").
+COMPOSITE_SKILLS = {
+    "c/c++": "C and C++",
+    "c / c++": "C and C++",
+    "c/cpp": "C and C++",
+    "c / cpp": "C and C++",
+}
+
+
 def canonical(name: str) -> str:
     name = normalized(name.strip())
-    return ALIASES.get(name.casefold(), name)
+    key = name.casefold()
+    if key in COMPOSITE_SKILLS:
+        return COMPOSITE_SKILLS[key]
+    return ALIASES.get(key, name)
 
 
 SKILL_IDS = {row["name"]: row["id"] for row in TAXONOMY["skills"]}
@@ -225,6 +240,41 @@ def related_credit(skill: str, points: dict[str, float]) -> tuple[float, str | N
 def category(skill: str) -> str:
     raw = CATEGORIES.get(skill, "other")
     return CATEGORY_LABELS.get(raw, raw)
+
+
+# The review screen groups the catalogue into six practical buckets. Unknown
+# skills stay visible under "other" instead of being guessed into a bucket.
+SIX_GROUPS = {
+    "language": "languages",
+    "frontend": "frontend", "mobile": "frontend",
+    "backend": "backend",
+    "database": "databases",
+    "ai": "ml", "ml": "ml", "ai_frameworks": "ml", "genai": "ml",
+    "agentic": "ml", "vector": "ml", "data": "ml", "data_engineering": "ml",
+    "cloud": "tools", "devops": "tools", "security": "tools",
+    "testing": "tools", "tools": "tools", "product": "tools",
+}
+GROUP_LABELS = {
+    "languages": "Programming languages", "frontend": "Frontend",
+    "backend": "Backend", "databases": "Databases", "ml": "Machine learning",
+    "tools": "Developer tools", "other": "Other",
+}
+
+
+def skill_group(skill: str) -> str:
+    return SIX_GROUPS.get(CATEGORIES.get(skill, "other"), "other")
+
+
+def normalise_skill_names(names: list[str]) -> list[str]:
+    """Expand combined spellings and return one canonical name per skill."""
+    expanded: list[str] = []
+    for name in names:
+        key = normalized(name.strip()).casefold()
+        if key in COMPOSITE_SKILLS:
+            expanded.extend(["C", "C++"])
+        else:
+            expanded.append(name)
+    return distinct(expanded)
 
 
 @lru_cache(maxsize=1)

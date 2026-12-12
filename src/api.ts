@@ -1,6 +1,34 @@
 export type Fields = Record<string, string[]>
 
-export type Profile = { column_pages?: number[]; raw: string; sections: Fields }
+export type EducationEntry = {
+  institution: string
+  degree: string
+  dates: string
+  location: string
+  score: string
+  coursework: string[]
+  details: string[]
+}
+
+export type ProfileDetails = {
+  education: EducationEntry[]
+  certifications: { title: string; issuer: string; date: string }[]
+  coursework: string[]
+  skills: Record<string, string[]>
+  skill_evidence: { listed: string[]; project: string[]; demonstrated: string[] }
+  normalized_skills: string[]
+  projects: { title: string; technologies: string[] }[]
+  summary: { present: boolean; lines: string[]; header?: string[]; empty_message: string }
+  experience: { present: boolean; lines: string[]; empty_message: string }
+}
+
+export type Profile = {
+  column_pages?: number[]
+  raw: string
+  normalized_raw?: string
+  details?: ProfileDetails
+  sections: Fields
+}
 
 export type Workspace = {
   email: string

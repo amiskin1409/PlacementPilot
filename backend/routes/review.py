@@ -24,7 +24,8 @@ from ..deps import owned_analysis, query, student
 router = APIRouter(prefix="/api", tags=["review"])
 
 CONTENT_ORDER = [
-    "summary", "skills", "projects", "experience", "education", "achievements", "other",
+    "summary", "skills", "projects", "experience", "education", "achievements",
+    "certifications", "other",
 ]
 
 
