@@ -19,7 +19,13 @@ router = APIRouter(prefix="/api", tags=["insights"])
 def analysis_insights(analysis_id: str, role: str | None = None, u=Depends(student)):
     with engine.connect() as db:
         snapshot, _ = owned_analysis(db, analysis_id, u["id"])
-    return match.insights(snapshot)
+        results = query(db, "SELECT result FROM attempts WHERE student=:owner AND status='submitted' "
+                        "ORDER BY submitted, id", owner=u["id"]).scalars()
+        counts = verified_answers(results)
+    insight = match.insights(snapshot)
+    topics = {canonical(option) for group in insight["required"] + insight["preferred"] for option in group.split(" or ")}
+    insight["verified_answers"] = {topic: counts[topic] for topic in sorted(topics & counts.keys())}
+    return insight
 
 
 class Scenario(BaseModel):
@@ -28,7 +34,15 @@ class Scenario(BaseModel):
 
 
 def scenario_result(snapshot, current, assumptions):
-    projected = match.insights(snapshot, assumptions=assumptions)
+    applicable = {}
+    for row in current["rows"]:
+        if row["exact"] >= 1:
+            continue
+        skill = row["skill"]
+        options = [assumptions[name] for name in {skill, *skill.split(" or ")} if name in assumptions]
+        if options:
+            applicable[skill] = "project" if "project" in options else "mention"
+    projected = match.insights(snapshot, assumptions=applicable)
     score = projected["readiness"]
     return {
         "current": current["readiness"], "projected": score,
@@ -47,7 +61,9 @@ def simulate(analysis_id: str, scenario: Scenario, u=Depends(student)):
     if scenario.skills.keys() - valid:
         raise HTTPException(422, "Choose skills from the reviewed analysis.")
     result = scenario_result(snapshot, current, scenario.skills)
-    result["hours"] = sum(estimated_hours(resources().get(s) or fallback_resources(s)) for s in scenario.skills)
+    remaining = {row["skill"] for row in current["gaps"]}
+    result["hours"] = sum(estimated_hours(resources().get(s) or fallback_resources(s)) for s in scenario.skills
+                          if s in remaining)
     if scenario.comparison_role:
         pack = role_pack(scenario.comparison_role)
         if not pack:

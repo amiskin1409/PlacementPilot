@@ -2,7 +2,7 @@
 
 The deterministic pass always runs. An LLM, when configured, may tighten the
 wording but is never allowed to invent employers, metrics or technologies —
-missing facts stay as explicit placeholders.
+measurement prompts remain separate from résumé content.
 """
 from __future__ import annotations
 
@@ -15,36 +15,54 @@ from .catalog import mentions
 from .metrics import measurements
 CLEAN_OPEN = re.compile(r"^I\s+(?=(?:built|created|designed|implemented|tested|deployed|developed|wrote)\b)", re.I)
 
-PLACEHOLDER = "[your result — e.g. 30% faster, 500 users]"
+MEASURES = (
+    (r"\b(?:model|classifier|machine learning|prediction|training)\b",
+     "If you evaluated the model, report the dataset size or a measured precision, recall, F1 or ROC-AUC score."),
+    (r"\b(?:dashboard|visualization|chart|indicator)s?\b",
+     "If recorded, describe the dataset size, supported indicators or measured rendering time."),
+    (r"\b(?:database|schema|quer(?:y|ies)|index|postgresql)\b",
+     "If measured, describe the schema size or query latency and how you checked it."),
+    (r"\b(?:apis?|endpoints?|restful|throughput)\b",
+     "If available, report the endpoint count, measured response time, throughput or test coverage."),
+)
 
 
-def _tidy(line: str) -> tuple[str, list[str]]:
-    original = " ".join(line.split())
-    text = CLEAN_OPEN.sub("", original)
+def _tidy(line: str) -> str:
+    text = CLEAN_OPEN.sub("", " ".join(line.split()))
     if text and text[0].islower():
         text = text[0].upper() + text[1:]
     if text and not text.endswith((".", "!", "?")):
         text += "."
-    reasons = []
-    if not evidence.ACTION.search(original[:40]):
-        reasons.append("start with an action verb")
-    if not measurements(original):
-        reasons.append("add one measurable result")
-    if len(original.split()) > 32:
-        reasons.append("keep it to one line")
-    return (text or original), reasons
+    return text
 
 
-def _improved(line: str) -> tuple[str, str, str]:
-    text, reasons = _tidy(line)
-    draft = text
-    if "start with an action verb" in reasons:
-        text = "[Action verb] " + text[:1].lower() + text[1:]
-    if "add one measurable result" in reasons:
-        text = text.rstrip(".") + f" — {PLACEHOLDER}."
-    if "keep it to one line" in reasons:
-        text = text.rstrip(".") + " [trim to one line]."
-    return text, "; ".join(reasons), draft
+def _project_changes(lines):
+    changes = []
+    edits = {}
+    for block in evidence.project_blocks(lines):
+        prompted = set()
+        for line in block["lines"]:
+            body = evidence.BULLET.sub("", line).strip()
+            if (line == block["title"] or evidence.stack_like(body) or
+                    not (evidence.ACTION.search(body) or (evidence.BULLET.match(line) and len(body.split()) >= 5))):
+                continue
+            draft = _tidy(line)
+            edits[line] = draft
+            reason = ""
+            has_measure = measurements(line) or re.search(
+                r"\b\d+(?:\.\d+)?\s*(?:endpoints?|indicators?|tables?|rows?|samples?|ms|milliseconds?|%)\b"
+                r"|\b(?:precision|recall|f1(?:-score)?|roc-auc)\s*(?:of|=|:)?\s*0?\.\d+", line, re.I)
+            if not has_measure:
+                for pattern, prompt in MEASURES:
+                    if re.search(pattern, line, re.I) and prompt not in prompted:
+                        reason = prompt
+                        prompted.add(prompt)
+                        break
+            if reason or draft != line:
+                changes.append(dict(where="Projects", current=line, suggested=reason or draft,
+                                    reason="Optional measurement from this project." if reason else "Tighten the wording.",
+                                    section="projects", draft=draft))
+    return changes, edits
 
 
 def _dedupe(items: list[dict], key: str = "title") -> list[dict]:
@@ -99,84 +117,25 @@ def build_review(snapshot: dict, insight: dict, role_name: str = "selected role"
         )
 
     minus = []
-    for row in gaps:
-        severity = "high" if row["skill"] in required else "medium"
-        present = row.get("present", True)
-        minus.append(
-            {
-                "title": (
-                    f"{row['skill']} is missing from your résumé"
-                    if not present else f"{row['skill']} needs stronger evidence"
-                ),
-                "detail": (
-                    f"No mention of {row['skill']} was found in the text we read. "
-                    "Add it only if you have used it."
-                    if not present else (row.get("why") or "No supporting activity found.")
-                ),
-                "severity": severity,
-            }
-        )
-    for check in ats.get("checks", []):
-        if check["pass"] or not check.get("fix"):
-            continue
-        minus.append(
-            {
-                "title": check["label"],
-                "detail": check["detail"],
-                "severity": "high" if check["group"] == "keyword" else "medium",
-            }
-        )
-
     changes = []
-    for row in gaps[:6]:
-        if row["skill"] not in required:
-            continue
-        present = row.get("present", True)
-        changes.append(
-            {
-                "where": "Projects or coursework",
-                "current": (
-                    f"No mention of {row['skill']} in the résumé text."
-                    if not present else f"{row['skill']} is listed but not shown in a project bullet."
-                ),
-                "suggested": (
-                    f"Add a real project or coursework bullet that uses {row['skill']}: "
-                    "what you built, the tools, and one result. Leave it out if you have not used it."
-                    if not present else
-                    f"Move {row['skill']} into a project or experience bullet and describe what you built with it."
-                ),
-                "reason": f"{row['skill']} is required for this target.",
-                "section": "projects",
-                "draft": "",
-            }
-        )
-    for line in sections.get("projects", []) or []:
-        improved, reason, draft = _improved(line)
-        if improved != line:
-            changes.append(
-                {
-                    "where": "Projects",
-                    "current": line,
-                    "suggested": improved,
-                    "reason": reason or "Tighten the wording.",
-                    "section": "projects",
-                    "draft": draft,
-                }
-            )
+    for row in gaps:
+        title, advice = row["coaching"]["title"], row["coaching"]["detail"]
+        mandatory = row["skill"] in required
+        minus.append(dict(title=title, detail=advice, severity="high" if mandatory else "low"))
+        if mandatory:
+            changes.append(dict(where="Projects or coursework", current=title, suggested=advice,
+                                reason=f"{row['skill']} is required for this target.", section="projects", draft=""))
+    project_changes, project_edits = _project_changes(sections.get("projects", []))
+    changes.extend(project_changes)
     for check in ats.get("checks", []):
-        if check["pass"] or not check.get("fix"):
+        if check["pass"] or not check.get("fix") or check["group"] == "keyword":
             continue
-        changes.append(
-            {
-                "where": check["group"].title(),
-                "current": check["label"],
-                "suggested": check["fix"],
-                "reason": check["detail"],
-            }
-        )
+        minus.append(dict(title=check["label"], detail=check["detail"], severity="medium"))
+        changes.append(dict(where=check["group"].title(), current=check["label"],
+                            suggested=check["fix"], reason=check["detail"]))
 
     proven = [row["skill"] for row in rows if row["exact"] == 1]
-    missing = [row["skill"] for row in rows if row["skill"] in required and not row["present"]]
+    missing = [row["skill"] for row in rows if row["skill"] in required and row["primary_state"] == "missing"]
     summary = list(sections.get("summary", []))
 
     skills = [line for line in (sections.get("skills", []) or []) if str(line).strip()]
@@ -196,8 +155,8 @@ def build_review(snapshot: dict, insight: dict, role_name: str = "selected role"
         "header": list(sections.get("header", [])),
         "coursework": list(sections.get("coursework", [])),
         "skills": skills,
-        "projects": [_tidy(line)[0] for line in projects],
-        "experience": [_tidy(line)[0] for line in (sections.get("experience", []) or [])],
+        "projects": [project_edits.get(line, line) for line in projects],
+        "experience": [_tidy(line) for line in (sections.get("experience", []) or [])],
         "education": [line for line in (sections.get("education", []) or []) if str(line).strip()],
         "achievements": [line for line in (sections.get("achievements", []) or []) if str(line).strip()],
         "certifications": [line for line in (sections.get("certifications", []) or []) if str(line).strip()],
@@ -222,7 +181,7 @@ def build_review(snapshot: dict, insight: dict, role_name: str = "selected role"
         "generated": int(time.time()),
         "plus": _dedupe(plus),
         "minus": _dedupe(minus),
-        "changes": _dedupe(changes, key="suggested")[:12],
+        "changes": _dedupe(changes, key="current"),
         "rewritten": rewritten,
         "notes": notes,
     }

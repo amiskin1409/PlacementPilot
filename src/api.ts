@@ -68,6 +68,7 @@ export type Report = {
 export type Proposal = { key: string; label: string; before: string; after: string }
 
 export type Analysis = {
+  profile_changed?: boolean
   id: string
   title: string
   kind: string
@@ -84,7 +85,10 @@ export type Analysis = {
 }
 
 export type InsightRow = {
+  keyword: boolean
   evidence_state: string
+  coaching?: { title: string; detail: string } | null
+  primary_state: string
   project?: string
   identity: { id: string; status: string; version: number }
   skill: string
@@ -118,6 +122,7 @@ export type ATSCheck = {
 }
 export type ATSGroup = { score: number; checks: ATSCheck[] }
 export type ATS = {
+  target_estimate: number | null
   score: number
   format_score: number
   keyword_score: number | null
@@ -129,6 +134,8 @@ export type ATS = {
 export type MandatoryStates = Record<'demonstrated' | 'associated' | 'academic_or_listed' | 'verify' | 'missing', string[]>
 
 export type Insights = {
+  verified_answers?: Record<string, number>
+  eligibility: { condition: string; status: string; reason: string }[]
   mandatory_status: MandatoryStates
   project_evidence: { title: string; evidence: { skill: string; excerpt: string; kind: string }[] }[]
   readiness: number | null
@@ -194,6 +201,9 @@ export type ReviewChange = {
   draft?: string
 }
 export type RewrittenResume = {
+  header: string[]
+  coursework: string[]
+  certifications: string[]
   title: string
   summary: string[]
   skills: string[]
@@ -404,7 +414,7 @@ export type Dashboard = {
     role_fit: number
     required_score: number | null
     preferred_score: number | null
-    ats_score: number
+    ats_score: number | null
     gaps: string[]
     next_actions: string[]
   }[]
@@ -452,7 +462,7 @@ async function request<T>(path: string, method: string, body?: unknown): Promise
   }
   const data = await response.json()
   if ((path === 'profile/role-fit' && !data?.best?.mandatory_status) ||
-      (/^analyses\/[^/]+\/insights(?:\?|$)/.test(path) && !data?.mandatory_status)) {
+      (/^analyses\/[^/]+\/insights(?:\?|$)/.test(path) && !Array.isArray(data?.eligibility))) {
     throw new Error('The running PlacementPilot server is older than this page. Restart Start Placement Pilot.cmd and refresh.')
   }
   return data as T

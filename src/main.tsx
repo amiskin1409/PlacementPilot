@@ -333,7 +333,7 @@ function App() {
               </Empty>
             </section>}
             {page === 'Analysis' && analysisId && (
-              <AnalysisPage id={analysisId} role={role} roles={roles} go={go} reloadWorkspace={reloadWorkspace} />
+              <AnalysisPage key={analysisId} id={analysisId} role={role} roles={roles} go={go} reloadWorkspace={reloadWorkspace} />
             )}
             {page === 'Roadmap' && (
               <RoadmapPage analysisId={analysisId} roles={roles} roleId={roleId} go={go} />

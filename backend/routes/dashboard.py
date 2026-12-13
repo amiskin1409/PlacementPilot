@@ -95,7 +95,7 @@ def dashboard(u=Depends(student)):
                 "role_fit": insight["role_fit"],
                 "required_score": insight["required_score"],
                 "preferred_score": insight["preferred_score"],
-                "ats_score": insight["ats"]["score"],
+                "ats_score": insight["ats"]["target_estimate"],
                 "gaps": [gap["skill"] for gap in insight["gaps"][:4]],
                 "next_actions": insight["next_actions"][:3],
             }

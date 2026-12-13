@@ -167,7 +167,7 @@ export default function DashboardPage({
                 <button className="list-row" key={item.id} onClick={() => openAnalysis(item.id)}>
                   <span>
                     <strong>{item.title}</strong>
-                    <small>Required keywords {item.required_score ?? '—'}% · checklist {item.ats_score}%</small>
+                    <small>Required keywords {item.required_score ?? '—'}% · target ATS {item.ats_score == null ? 'unavailable' : item.ats_score + '%'}</small>
                   </span>
                   <span className={`pill ${item.role_fit >= 60 ? 'good' : 'mid'}`}>{item.role_fit}% fit</span>
                 </button>

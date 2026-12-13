@@ -452,6 +452,11 @@ def proposals(s):
     return items
 
 
+def has_coaching_placeholder(sections):
+    pattern = r"\[(?:action verb|trim to one line|your result\b[^\]]*|add a measurable result)\]"
+    return any(re.search(pattern, line, re.I) for lines in sections.values() for line in lines)
+
+
 def version(s):
     sections = {k: list(v) for k, v in s["sections"].items()}
     for item in proposals(s):

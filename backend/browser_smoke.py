@@ -5,7 +5,7 @@ import tempfile
 import threading
 from time import perf_counter
 from urllib.parse import urlsplit
-from collections import defaultdict
+from collections import Counter, defaultdict
 from statistics import median
 from pathlib import Path
 
@@ -13,9 +13,106 @@ import uvicorn
 from playwright.sync_api import sync_playwright
 
 
+def phase4_journey(page):
+    from .test_phase4 import JAVA, RESUME
+    page.set_viewport_size({"width": 1280, "height": 820})
+    page.get_by_role("button", name="Sign out").click()
+    page.get_by_label("Email", exact=True).fill("new-student@example.invalid")
+    page.get_by_label("Password", exact=True).fill("Synthetic-Workspace-937")
+    page.get_by_role("button", name="Sign in", exact=True).click()
+    nav = page.get_by_role("navigation").first
+    nav.get_by_role("button", name="Prepare").click()
+    page.get_by_role("button", name="Back to résumé").click()
+    page.get_by_role("button", name="Back to source").click()
+    page.locator("input[type=file]").first.set_input_files({
+        "name": "phase4-fixture.txt", "mimeType": "text/plain", "buffer": (RESUME + "\nCertifications\nSynthetic Engineering Certificate").encode()})
+    page.get_by_role("button", name="Save résumé and choose target").click()
+    title = page.get_by_label("Job title (required)", exact=True)
+    notice = page.get_by_label("Job description text (required)", exact=True)
+    title.fill("Phase 4 Java vacancy")
+    notice.fill("We value curiosity and ownership.")
+    page.get_by_role("button", name="Review job requirements").click()
+    page.get_by_text("Add at least one required or preferred skill").wait_for()
+    assert page.get_by_role("button", name="Compare with my résumé").is_disabled()
+    page.get_by_role("button", name="Back to target").click()
+    notice.fill(JAVA + "\nFreshers are eligible.")
+    page.get_by_role("button", name="Review job requirements").click()
+    page.get_by_role("button", name="Compare with my résumé").click()
+    page.get_by_text("Eligibility conditions", exact=True).click()
+    page.get_by_text("The employer permits applications without prior professional experience.", exact=False).wait_for()
+    page.get_by_text("Requires verification", exact=False).first.wait_for()
+    page.get_by_role("heading", name="Next best actions").wait_for()
+    page.get_by_text("Evidence-based readiness · 47.4%", exact=True).wait_for()
+    page.get_by_role("button", name="ATS", exact=True).click()
+    page.get_by_role("heading", name="ATS-style checklist · 58%").wait_for()
+    def check_review(method, action):
+        with page.expect_response(lambda response: response.url.endswith("/review") and
+                                  response.request.method == method) as received:
+            action()
+        payload = received.value.json()
+        assert payload["format_version"][0] == 9
+        return received.value.url.split("/")[-2]
+
+    def check_cards():
+        cards = page.locator(".review-col.minus article")
+        for title, phrase in (("Verify SQL", "query-writing"), ("Java is project-associated", "personally"),
+                              ("OOP has academic evidence", "implemented"), ("Git is listed", "merge conflict"),
+                              ("Data Structures has academic evidence", "coding exercise"),
+                              ("Algorithms has academic evidence", "coding exercise")):
+            cards.filter(has_text=title).get_by_text(phrase, exact=False).wait_for()
+        for skill in ("Docker", "AWS"):
+            cards.filter(has_text=skill + " has no supporting evidence").get_by_text("low", exact=True).wait_for()
+        assert page.locator(".change-before").filter(has_text="Portfolio Management Platform").count() == 0
+
+    open_review = page.get_by_role("button", name="Review", exact=True).click
+    aid = check_review("GET", open_review)
+    check_cards()
+    from .test_phase4 import seed_historical_review
+    seed_historical_review(aid)
+    page.reload()
+    nav.get_by_role("button", name="Analysis").click()
+    check_review("GET", open_review)
+    check_cards()
+    page.get_by_role("button", name="Improved résumé", exact=True).click()
+    seed_historical_review(aid)
+    check_review("POST", page.get_by_role("button", name="Regenerate draft").click)
+    for section in ("Coursework", "Certifications"):
+        page.locator(".draft").get_by_role("heading", name=section, exact=True).wait_for()
+    page.locator(".draft").get_by_text("Synthetic Engineering Certificate", exact=True).wait_for()
+    open_review()
+    check_cards()
+    page.get_by_role("button", name="Evidence", exact=True).click()
+    page.get_by_text("Evidence by project", exact=True).wait_for()
+    page.get_by_text("Reviewed job requirements", exact=True).click()
+    page.get_by_role("button", name="Edit requirements").click()
+    page.get_by_label("required", exact=True).fill("Kubernetes")
+    page.get_by_label("preferred", exact=True).fill("")
+    page.get_by_role("button", name="Save revised requirements").click()
+    page.get_by_text("Comparison recalculated.", exact=True).wait_for()
+    page.get_by_role("button", name="ATS", exact=True).click()
+    page.get_by_role("heading", name="ATS-style checklist · 25%").wait_for()
+    page.reload()
+    nav.get_by_role("button", name="Analysis").click()
+    page.get_by_role("heading", name="Phase 4 Java vacancy", exact=True).wait_for()
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_text("Eligibility conditions", exact=True).click()
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.set_viewport_size({"width": 1280, "height": 820})
+    nav.get_by_role("button", name="Prepare").click()
+    page.get_by_role("button", name="Library developer", exact=False).click()
+    page.get_by_text("Your reviewed résumé has changed", exact=True).wait_for()
+    page.get_by_role("button", name="Recalculate with current résumé").click()
+    page.get_by_text("Comparison recalculated.", exact=True).wait_for()
+    nav.get_by_role("button", name="Prepare").click()
+    page.get_by_role("button", name="Phase 4 Java vacancy", exact=False).click()
+    page.get_by_role("button", name="ATS", exact=True).click()
+    page.get_by_role("heading", name="ATS-style checklist · 25%").wait_for()
+
+
 def run():
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["DATABASE_URL"] = "sqlite:///" + (Path(tmp) / "browser.db").as_posix()
+        os.environ.update(OPENAI_API_KEY="", LLM_API_KEY="", LLM_BASE_URL="", JOBS_PROVIDER="")
         from .evidence import DEMO_RESUMES
         from .db import engine
         from .evidence import DEMO_JD
@@ -35,11 +132,14 @@ def run():
                     console_errors = []
                     failed = []
                     statuses = []
+                    api_codes = Counter()
                     started = {}
                     timings = defaultdict(list)
 
                     def response_seen(response):
                         path = urlsplit(response.url).path
+                        if path.startswith("/api/"):
+                            api_codes[response.status] += 1
                         if response.status >= 400:
                             statuses.append((path, response.status))
                         if path.startswith("/api/") and response.request in started:
@@ -141,7 +241,9 @@ def run():
                     page.get_by_role("button", name="Analysis", exact=False).first.click()
                     page.get_by_text("Simulate a skill improvement").wait_for()
                     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                    phase4_journey(page)
                     assert not errors, errors
+                    print("API response codes:", dict(api_codes))
                     print("HTTP errors:", statuses, "transport failures:", failed,
                           "console error count:", len(console_errors), "page exceptions:", len(errors))
                     for path in ("/api/upload", "/api/profile/role-fit", "/api/analyses", "/api/workspace"):
@@ -155,7 +257,7 @@ def run():
                 server.should_exit = True
                 worker.join(timeout=10)
                 engine.dispose()
-    print("PASS: compiled Analysis, readiness projection, cross-role comparison, project evidence, interview feedback and mobile navigation.")
+    print("PASS: compiled Analysis, readiness projection, cross-role comparison, project evidence, interview feedback mobile navigation, JD review, target revisions and profile refresh.")
 
 
 if __name__ == "__main__":

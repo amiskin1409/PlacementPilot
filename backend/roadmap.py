@@ -88,7 +88,7 @@ def generate(insight: dict, role_id: str, hours_per_week: int = 8, target_date: 
                 "skill": skill,
                 "category": gap.get("category", "other"),
                 "priority": "required" if skill in required else "preferred",
-                "reason": (
+                "reason": (gap.get("coaching") or {}).get("detail") or (
                     "Required by the target role but not yet proven."
                     if skill in required
                     else "Preferred by the role and worth strengthening."

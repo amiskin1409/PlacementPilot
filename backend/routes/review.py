@@ -11,17 +11,19 @@ import json
 import time
 from xml.sax.saxutils import escape
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
-from .. import llm, match, review
+from .. import evidence, llm, match, review
 from ..catalog import TAXONOMY
 from ..db import engine
 from ..deps import owned_analysis, query, student
 
 router = APIRouter(prefix="/api", tags=["review"])
+
+REVIEW_FORMAT_VERSION = 9
 
 CONTENT_ORDER = [
     "header", "summary", "coursework", "skills", "projects", "experience", "education", "achievements",
@@ -32,7 +34,7 @@ CONTENT_ORDER = [
 def review_version():
     config = llm.settings()
     identity = (config["base"] + "|" + config["model"]).encode()
-    return [6, TAXONOMY["version"], config["provider"], hashlib.sha256(identity).hexdigest()[:16]]
+    return [REVIEW_FORMAT_VERSION, TAXONOMY["version"], config["provider"], hashlib.sha256(identity).hexdigest()[:16]]
 
 
 def _role_name(snapshot: dict) -> str:
@@ -100,6 +102,8 @@ def suggested_pdf(analysis_id: str, u=Depends(student)):
             db, analysis_id, u["id"], snapshot, revision
         )
     written = payload["rewritten"]
+    if evidence.has_coaching_placeholder({key: written.get(key, []) for key in CONTENT_ORDER}):
+        raise HTTPException(422, "Replace the unfinished coaching placeholder before exporting.")
     styles = getSampleStyleSheet()
     flow = []
     for section in CONTENT_ORDER:

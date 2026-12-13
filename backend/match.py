@@ -13,7 +13,8 @@ from collections import OrderedDict
 from functools import lru_cache
 from threading import Lock
 
-from . import evidence
+from . import evidence, eligibility
+from .requirements_parser import normalize_target
 from .catalog import DATA, TAXONOMY_VERSION, RELATED, cached_skill_scan, skill_identity, category, distinct, mentions, roles, related_credit, role as role_pack
 
 from .metrics import measurements
@@ -41,6 +42,25 @@ def _strength(exact: float, credit: float, excerpt: str) -> str:
     if credit > 0:
         return "related"
     return "missing"
+
+
+def _coaching(skill, state, keyword):
+    if state == "verify":
+        if skill == "SQL" and not keyword:
+            return "Verify SQL", "Related database evidence is available. Verify SQL proficiency with a practical query-writing exercise."
+        context = "The literal keyword is absent, but related evidence is available." if not keyword else "The keyword alone needs verification."
+        return f"Verify {skill}", f"{context} Verify {skill} with a practical exercise or a genuine implementation example."
+    if state == "academic":
+        if skill in ("Data Structures", "Algorithms"):
+            return f"{skill} has academic evidence", f"Complete a timed {skill} coding exercise and explain your implementation and complexity."
+        return f"{skill} has academic evidence", f"Apply {skill} in a small exercise and document what you implemented."
+    if state == "associated":
+        return f"{skill} is project-associated", f"Describe the part you personally implemented with {skill}, if applicable."
+    if state == "listed":
+        if skill == "Git":
+            return "Git is listed", "Verify Git by creating a branch, making a commit and resolving a merge conflict in a practice repository."
+        return f"{skill} is listed", f"Verify {skill} with a practical example you can explain."
+    return f"{skill} has no supporting evidence", f"Practise {skill} and add evidence only after you have used it."
 
 
 def reviewed_text(snapshot: dict) -> str:
@@ -97,6 +117,8 @@ def skill_rows(snapshot: dict, skills: list[str], assumptions: dict | None = Non
         if skill in records:
             records[skill] = {**records[skill], "points": exact_points[skill],
                              "level": max(records[skill]["level"], 3 if level == "project" else 1)}
+    database_context = bool(re.search(r"\b(?:database quer(?:y|ies)|query tuning|postgresql|sqlite)\b",
+                                      evidence.affirmative(text), re.I))
     rows = []
     for skill in skills:
         row = records[skill]
@@ -105,6 +127,13 @@ def skill_rows(snapshot: dict, skills: list[str], assumptions: dict | None = Non
         keyword = mentions(skill, text) or skill in (assumptions or {})
         present = keyword or row["points"] > 0
         listed = any(mentions(skill, str(line)) for line in skills_section)
+        state = row["evidence_state"]
+        if state == "missing" and (related or keyword or (database_context and "SQL" in skill.split(" or "))):
+            state = "verify"
+        coaching = None
+        if state != "demonstrated":
+            title, detail = _coaching(skill, state, keyword)
+            coaching = {"title": title, "detail": detail}
         rows.append(
             {
                 "skill": skill,
@@ -116,17 +145,20 @@ def skill_rows(snapshot: dict, skills: list[str], assumptions: dict | None = Non
                 "credit": credit,
                 "present": present,
                 "listed": listed,
-                "strength": _strength(row["points"], credit, row["excerpt"]),
+                "strength": "related" if state == "verify" and not keyword else _strength(row["points"], credit, row["excerpt"]),
                 "keyword": keyword,
                 "matched_option": row.get("matched_option", skill),
                 "evidence_state": row["evidence_state"],
+                "primary_state": state,
+                "coaching": coaching,
                 "level": row["level"],
                 "level_label": row["level_label"],
                 "verification": row["verification"],
                 "excerpt": row["excerpt"],
                 "source": row["source"],
                 "project": row.get("project", ""),
-                "why": row["why"],
+                "why": ("Related database or skill evidence needs verification." if state == "verify" and not keyword else
+                        "Verify the keyword against a concrete activity." if state == "verify" else row["why"]),
                 "decision": row.get("decision", {}),
             }
         )
@@ -205,15 +237,9 @@ def project_relevance(projects, required):
 def mandatory_status(rows, snapshot):
     groups = {key: [] for key in ("demonstrated", "associated", "academic_or_listed", "verify", "missing")}
     for row in rows:
-        state = row["evidence_state"]
+        state = row["primary_state"]
         if state in ("academic", "listed"):
             state = "academic_or_listed"
-        elif state == "missing":
-            database_context = "SQL" in row["skill"].split(" or ") and re.search(
-                r"\b(?:database quer(?:y|ies)|query tuning|postgresql|sqlite)\b",
-                evidence.affirmative(reviewed_text(snapshot)), re.I)
-            if database_context or row["related"] or row["keyword"]:
-                state = "verify"
         groups[state].append(row["skill"])
     return groups
 
@@ -313,7 +339,7 @@ def ats_checks(profile: dict, target: dict | None = None) -> dict:
         f"{risky} pipe/tab character(s) and {indented} heavily indented line(s) found.",
         "Avoid tables and columns; use one column with plain bullets.", 2)
 
-    target = target or {}
+    target = normalize_target(target or {})
     required = distinct(target.get("required", []))
     preferred = [skill for skill in distinct(target.get("preferred", [])) if skill not in required]
     for group, skills, weight in (("required", required, 3), ("preferred", preferred, 1)):
@@ -327,7 +353,10 @@ def ats_checks(profile: dict, target: dict | None = None) -> dict:
             "Missing terms: " + ", ".join(missing) + ". Include only skills you have used.",
             weight, percentage)
 
-    format_score = _ats_score(format_checks) if raw.strip() else 0
+    if not raw.strip():
+        for item in format_checks:
+            item.update({"pass": False, "detail": "No reviewed résumé text available.", "fix": "Review a résumé first."})
+    format_score = _ats_score(format_checks)
     format_weight = sum(item["weight"] for item in format_checks)
     for item in format_checks:
         item["deducted_points"] = 0 if item["pass"] else round(100 * item["weight"] / format_weight, 2)
@@ -347,6 +376,7 @@ def ats_checks(profile: dict, target: dict | None = None) -> dict:
         keyword_score = round(sum(item["value"] * item["weight"] for item in keyword_checks)
                               / sum(item["weight"] for item in keyword_checks))
     return {
+        "target_estimate": round((format_score + keyword_score) / 2) if keyword_score is not None else None,
         "score": round((format_score + keyword_score) / 2) if keyword_score is not None else format_score,
         "format_score": format_score,
         "keyword_score": keyword_score,
@@ -360,7 +390,7 @@ def ats_checks(profile: dict, target: dict | None = None) -> dict:
 def insights(snapshot: dict, pack: dict | None = None, *, assumptions: dict | None = None,
              evidence_cache: dict | None = None) -> dict:
     snapshot = {**snapshot, "decisions": snapshot.get("decisions", {}), "original": snapshot.get("original", "")}
-    target = snapshot.get("target", {}) or {}
+    target = normalize_target(snapshot.get("target") or {})
     required = distinct(target.get("required", []))
     preferred = [s for s in distinct(target.get("preferred", [])) if s not in required]
     # A saved analysis already carries its reviewed target. Only fall back to
@@ -443,40 +473,49 @@ def insights(snapshot: dict, pack: dict | None = None, *, assumptions: dict | No
         [r for r in rows if r["exact"] < 1],
         key=lambda r: (0 if r["skill"] in required else 1, 0 if not r["present"] else 1, r["credit"]),
     )
+    conditions = eligibility.assess(target.get("eligibility", []), snapshot.get("sections", {}))
     next_actions = []
     missing_required = status["missing"]
     if "SQL" in status["verify"]:
         next_actions.append("Verify SQL with a query-writing exercise.")
-    if status["verify"]:
-        next_actions.append("Check these mandatory skills with a relevant exercise: " + ", ".join(status["verify"]) + ".")
+    other_checks = [skill for skill in status["verify"] if skill != "SQL"]
+    if other_checks:
+        next_actions.append("Check these mandatory skills with a relevant exercise: " + ", ".join(other_checks) + ".")
     if missing_required:
         next_actions.append(
             "Required skills not found in your résumé: " + ", ".join(missing_required[:5]) +
             ". Add them only if you have used them."
         )
-    weak_required = [r["skill"] for r in rows
-                     if r["skill"] in required and 0 < r["exact"] < 1]
-    if weak_required:
-        next_actions.append(
-            "Show these required skills inside a project or experience bullet: " +
-            ", ".join(weak_required[:5]) + "."
-        )
+    for state, advice in (
+        ("academic", "Apply this coursework in a small implementation"),
+        ("associated", "Explain your own implementation within the project or work entry"),
+        ("listed", "Verify these listed skills with a practical example"),
+    ):
+        names = [r["skill"] for r in required_rows if r["evidence_state"] == state]
+        if names:
+            next_actions.append(advice + ": " + ", ".join(names) + ".")
+    for condition in conditions:
+        if condition["status"] != eligibility.MEETS:
+            next_actions.append("Check eligibility: " + condition["condition"])
     missing_preferred = [r["skill"] for r in rows
-                         if r["skill"] not in required and not r["level"]]
+                         if r["skill"] not in required and r["primary_state"] == "missing"]
     if missing_preferred:
         next_actions.append(
             "Optional boosters not found: " + ", ".join(missing_preferred[:4]) +
             ". Add one only if you have used it."
         )
-    if project_score < 50:
+    if required and project_score < 50:
         next_actions.append("Describe a role-relevant implementation, the mandatory skills you used and how you checked the result.")
-    failed_ats = [c["label"] for c in ats["checks"] if not c["pass"]]
+    failed_ats = [c["label"] for c in ats["format"]["checks"] if not c["pass"]]
     if failed_ats:
         next_actions.append("Fix résumé basics: " + ", ".join(failed_ats[:4]) + ".")
+    if required and projects and not any(p["metrics"] for p in projects):
+        next_actions.append("If you measured a project outcome, include the observed result and how you measured it.")
     if not next_actions:
         next_actions.append("Take a timed mock test, then book a live mock interview.")
 
     return {
+        "eligibility": conditions,
         "mandatory_status": status,
         "role_fit": role_fit,
         "readiness": readiness,
@@ -511,8 +550,8 @@ def job_fit(profile: dict, job: dict) -> dict:
     # Evidence strength is returned separately so the UI can explain gaps.
     fit = round(100 * sum(1 for r in rows if r["present"]) / len(rows), 1) if rows else 0
     matched = [r["skill"] for r in rows if r["present"]]
-    partial = [r["skill"] for r in rows if not r["present"] and r["related"] > 0]
-    missing = [r["skill"] for r in rows if not r["present"] and r["related"] == 0]
+    partial = [r["skill"] for r in rows if r["primary_state"] == "verify"]
+    missing = [r["skill"] for r in rows if r["primary_state"] == "missing"]
     return {
         "fit": fit,
         "matched": matched,
@@ -521,7 +560,7 @@ def job_fit(profile: dict, job: dict) -> dict:
         "rows": rows,
         "reasons": [
             f"Found in your résumé: {', '.join(matched)}" if matched else "No matching keywords yet.",
-            f"Related proof: {', '.join(partial)}" if partial else "",
+            f"Requires verification: {', '.join(partial)}" if partial else "",
             f"Not found: {', '.join(missing)}" if missing else "",
         ],
     }
@@ -579,7 +618,7 @@ def role_fit_breakdown(profile: dict) -> dict:
                 "evidence": [{k: r[k] for k in ("skill", "matched_option", "evidence_state", "excerpt", "source", "project")}
                              for r in insight["rows"] if r["level"]],
                 "missing_preferred": [r["skill"] for r in insight["rows"]
-                                      if r["skill"] in pack["preferred"] and not r["level"]],
+                                      if r["skill"] in pack["preferred"] and r["primary_state"] == "missing"],
                 "projects": [{"title": project["title"], "relevance_points": project["relevance_points"],
                               "demonstrated": distinct([edge["skill"] for edge in project["evidence"]
                                                         if edge["kind"] == "demonstrated"])}
@@ -596,7 +635,7 @@ def role_fit_breakdown(profile: dict) -> dict:
                 "found": [row["skill"] for row in insight["rows"]
                           if row["present"] and row["credit"] >= 0.75][:6],
                 "strengths": [row["skill"] for row in insight["strengths"][:4]],
-                "gaps": [row["skill"] for row in insight["rows"] if not row["present"]][:6],
+                "gaps": [row["skill"] for row in insight["rows"] if row["primary_state"] == "missing"][:6],
                 "weak": [row["skill"] for row in insight["rows"]
                          if row["present"] and row["credit"] < 0.75][:4],
             }

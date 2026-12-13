@@ -7,6 +7,7 @@ from fastapi import Cookie, HTTPException
 from sqlalchemy import text
 
 from .db import engine
+from .requirements_parser import normalize_target
 
 
 def query(db, sql, **params):
@@ -30,7 +31,9 @@ def owned_analysis(db, analysis_id: str, owner: str):
     ).first()
     if not row:
         raise HTTPException(404, "Analysis unavailable.")
-    return json.loads(row.snapshot), row.revision
+    snapshot = json.loads(row.snapshot)
+    snapshot["target"] = normalize_target(snapshot["target"])
+    return snapshot, row.revision
 
 
 def student(pp_session: str = Cookie(default="")):

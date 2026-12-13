@@ -592,7 +592,7 @@ export default function PreparePage({
             </label>}
             <label>
               <span>{kind === 'Placement notice' ? 'Job description text (required)' : 'Role template text'}</span>
-              <textarea required maxLength={100000} rows={8} placeholder="Paste the posting here, including required and preferred skills." value={notice} onChange={(event) => {
+              <textarea aria-label={kind === 'Placement notice' ? 'Job description text (required)' : 'Role template text'} required maxLength={100000} rows={8} placeholder="Paste the posting here, including required and preferred skills." value={notice} onChange={(event) => {
                 setNotice(event.target.value)
                 setTarget(null)
               }} />

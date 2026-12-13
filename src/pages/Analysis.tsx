@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Analysis, AIPolish, InsightRow, Insights, Review, ReviewChange, Role } from '../api'
 import { api } from '../api'
-import { Bar, Empty, ErrorNote, Loading, MandatoryBreakdown, JourneySteps, Panel, Ring, StrengthTag, Tag } from '../components'
+import { Bar, Empty, ErrorNote, FieldEditor, Loading, MandatoryBreakdown, JourneySteps, Panel, Ring, StrengthTag, Tag } from '../components'
 
 function SkillDecision({
   row,
@@ -30,25 +30,17 @@ function SkillDecision({
           <small>{row.category} · {row.source || 'No source'}</small>
         </div>
         <div className="tag-row">
-          <Tag tone={row.present ? 'good' : 'low'}>{row.present ? 'found' : 'not found'}</Tag>
+          <Tag tone={row.keyword ? 'good' : 'low'}>{row.keyword ? 'Keyword found' : 'Keyword absent'}</Tag>
           {row.identity.status === 'provisional' && <Tag>Uncatalogued requirement</Tag>}
           {row.listed && <Tag tone="info">skills list</Tag>}
-          <Tag>L{row.level} · {row.evidence_state === 'academic' ? 'Academic knowledge' : row.level_label}</Tag>
+          <Tag>L{row.level} · {row.primary_state === 'verify' ? 'Requires verification' : row.evidence_state === 'academic' ? 'Academic knowledge' : row.level_label}</Tag>
           <StrengthTag strength={row.strength} />
           <Tag>{row.exact.toFixed(2)} / 1 direct evidence</Tag>
         </div>
       </div>
       {row.excerpt && <blockquote>{row.excerpt}<cite>{row.project || row.source}</cite></blockquote>}
       <p className="muted">{row.why}</p>
-      {!row.present && (
-        <p className="fine-print">
-          This skill was not found anywhere in the résumé text. Add it in your own
-          words only if you have really used it.
-        </p>
-      )}
-      {row.present && row.credit < 0.75 && (
-        <p className="fine-print">Add a concrete example showing how you used this skill.</p>
-      )}
+      {row.coaching && <p className="fine-print">{row.coaching.detail}</p>}
       {row.related > 0 && row.related_via && row.exact < 1 && (
         <p className="fine-print">Related experience to verify · {row.related_via} ({row.related.toFixed(2)}).</p>
       )}
@@ -151,6 +143,7 @@ export default function AnalysisPage({
   go: (page: string) => void
   reloadWorkspace: () => Promise<void>
 }) {
+  const [targetDraft, setTargetDraft] = useState<Analysis['target'] | null>(null)
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [insight, setInsight] = useState<Insights | null>(null)
   const [tab, setTab] = useState('Overview')
@@ -229,6 +222,21 @@ export default function AnalysisPage({
     } finally {
       setBusy(false)
     }
+  }
+
+  async function revise(action: 'requirements' | 'refresh_profile') {
+    if (!analysis) return
+    return run(async () => {
+      await api<Analysis>(`analyses/${id}`, 'PATCH', { action, revision: analysis.revision, target: targetDraft })
+      const current = await api<Analysis>(`analyses/${id}`)
+      setAnalysis(current)
+      setTargetDraft(null)
+      setReview(null)
+      setPolish(null)
+      setExported(null)
+      await loadInsight()
+      setNote('Comparison recalculated.')
+    })
   }
 
   async function decide(key: string, kind: string, detail: string, revision: number) {
@@ -360,6 +368,21 @@ export default function AnalysisPage({
       {(note || busy) && <p className="status">{busy ? 'Working…' : note}</p>}
 
       {!exporting && <>
+      {analysis.profile_changed && <section className="panel">
+        <h3>Your reviewed résumé has changed</h3><p>This comparison uses an earlier snapshot. Refreshing replaces its résumé edits and clears its approvals.</p>
+        <button disabled={busy} onClick={() => void revise('refresh_profile')}>Recalculate with current résumé</button>
+      </section>}
+      <details className="panel"><summary>Reviewed job requirements</summary>
+        {targetDraft ? <><FieldEditor fields={targetDraft} onChange={setTargetDraft} />
+          <p>Saving recalculates this target and clears its prior export approvals.</p>
+          <button disabled={busy} onClick={() => void revise('requirements')}>Save revised requirements</button>
+          <button className="quiet" onClick={() => setTargetDraft(null)}>Cancel</button></> :
+          <><p>Mandatory · {analysis.target.required.join(', ') || 'None'}</p><p>Preferred · {analysis.target.preferred.join(', ') || 'None'}</p>
+          <button onClick={() => setTargetDraft(analysis.target)}>Edit requirements</button></>}
+      </details>
+      {insight.eligibility.length > 0 && <details className="panel"><summary>Eligibility conditions</summary>
+        <ul>{insight.eligibility.map((item, i) => <li key={i}><strong>{item.condition}</strong> · {item.status}<p>{item.reason || 'No explicit fact in the reviewed résumé.'}</p></li>)}</ul>
+      </details>}
       <div className="metric-strip">
         <div className="score-block">
           {insight.readiness !== null && <Ring score={insight.role_fit} size={96} caption="keywords" />}
@@ -367,7 +390,7 @@ export default function AnalysisPage({
             <h2>{insight.readiness === null ? 'Add target requirements to calculate fit' : insight.role_fit >= 80 ? 'Strong keyword match' : insight.role_fit >= 60 ? 'Promising, with gaps' : 'Needs focused work'}</h2>
             <p className="muted">
               Required keywords {coverage(insight.required_score)} · Preferred {coverage(insight.preferred_score)} ·
-              Target-specific ATS estimate {insight.ats.score}%
+              Target-specific ATS estimate · {coverage(insight.ats.target_estimate)}
             </p>
             <p className="fine-print">
               Keyword coverage weights required skills three times as heavily as preferred skills.
@@ -421,6 +444,11 @@ export default function AnalysisPage({
         </Panel>
       )}
 
+      <details className="panel"><summary>Verified practice answers for this target</summary>
+        <p>{Object.entries(insight.verified_answers ?? {}).map(([topic, count]) => topic + " (" + count + ")").join(", ") ||
+          'No matching correct first-attempt technical answers recorded.'}</p>
+        <small>Correct answers are counted by topic for on-time submissions. Résumé scoring uses the reviewed document.</small>
+      </details>
       <ReadinessSimulator key={id + analysis.revision} id={id} insight={insight} roles={roles} />
 
       <div className="tabs">
@@ -435,7 +463,7 @@ export default function AnalysisPage({
           {analysis.reference && <Panel title="Your checker comparison">
             <p>Reported results from {analysis.reference.name || 'your external checker'} are shown alongside Placement Pilot’s estimates.</p>
             {analysis.reference.fit != null && <p><strong>Role fit</strong> · {analysis.reference.fit}% reported · {insight.role_fit}% Placement Pilot</p>}
-            {analysis.reference.ats != null && <p><strong>ATS</strong> · {analysis.reference.ats}% reported · {insight.ats.score}% Placement Pilot</p>}
+            {analysis.reference.ats != null && insight.ats.target_estimate !== null && <p><strong>ATS</strong> · {analysis.reference.ats}% reported · {insight.ats.score}% Placement Pilot</p>}
             {analysis.reference.notes && <details><summary>Report text or notes</summary><p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{analysis.reference.notes}</p></details>}
           </Panel>}
           <Panel title="Next best actions" eyebrow="COACHING">
@@ -469,9 +497,9 @@ export default function AnalysisPage({
                   <h3>{group === 'required' ? 'Required' : 'Preferred'} · {coverage(group === 'required' ? insight.required_score : insight.preferred_score)}</h3>
                   <div className="tag-row">
                     {rows.map(row => (
-                      <Tag key={row.skill} tone={row.present ? (row.credit >= 0.75 ? 'good' : 'mid') : 'low'}>
-                        {row.present ? '✓' : '✗'} {row.skill}
-                        {row.present && row.credit < 0.75 ? ' (listed only)' : ''}
+                      <Tag key={row.skill} tone={row.keyword ? (row.credit >= 0.75 ? 'good' : 'mid') : 'low'}>
+                        {row.keyword ? '✓' : '✗'} {row.skill}
+                        {!row.keyword && row.level > 0 ? ' (related wording in résumé)' : ''}
                       </Tag>
                     ))}
                   </div>
@@ -487,7 +515,7 @@ export default function AnalysisPage({
                   {insight.gaps.map((gap) => (
                     <article className="gap" key={gap.skill}>
                       <div><strong>{gap.skill}</strong><Tag tone={gap.skill && insight.required.includes(gap.skill) ? 'low' : 'mid'}>{insight.required.includes(gap.skill) ? 'required' : 'preferred'}</Tag></div>
-                      <p>{gap.why}</p>
+                      <p>{gap.coaching?.detail || gap.why}</p>
                       {gap.related > 0 && <small>Partial credit from {gap.related_via}.</small>}
                     </article>
                   ))}
@@ -541,14 +569,14 @@ export default function AnalysisPage({
 
       {tab === 'ATS' && (
         <div className="stack">
-          <Panel title={`ATS-style checklist · ${insight.ats.score}/100`} eyebrow="HEURISTIC, NOT A REAL ATS">
+          <Panel title={`ATS-style checklist · ${coverage(insight.ats.target_estimate)}`} eyebrow="HEURISTIC, NOT A REAL ATS">
             <div className="ats-score-row">
               <Ring score={insight.ats.format_score} size={92} caption="format" />
               <div>
                 <h3>Format and parse · {insight.ats.format_score}%</h3>
                 <p className="muted">
-                  The combined score averages this weighted format checklist and target
-                  keyword coverage. With no target keywords, only format is scored.
+                  The combined score gives 50% each to format and weighted target
+                  keyword coverage. Mandatory and preferred groups have relative weights of 3 and 1. An absent group is omitted. With no target keywords, only format is scored.
                   Commercial ATS products use private rules and may count synonyms,
                   frequency or layout differently.
                 </p>
@@ -575,7 +603,7 @@ export default function AnalysisPage({
             {(refFit !== '' || refAts !== '') && (
               <div className="check-list">
                 {refFit !== '' && <p><strong>Fit</strong> · {refFit}% reported · {insight.role_fit}% this app · difference {Math.round(Number(refFit) - insight.role_fit)} points</p>}
-                {refAts !== '' && <p><strong>ATS</strong> · {refAts}% reported · {insight.ats.score}% this app · difference {Math.round(Number(refAts) - insight.ats.score)} points</p>}
+                {refAts !== '' && insight.ats.target_estimate !== null && <p><strong>ATS</strong> · {refAts}% reported · {insight.ats.score}% this app · difference {Math.round(Number(refAts) - insight.ats.score)} points</p>}
               </div>
             )}
           </Panel>
@@ -695,7 +723,7 @@ export default function AnalysisPage({
                 {review.changes.length === 0 ? <Empty title="No changes suggested">Your résumé already fits this target well.</Empty> : (
                   <div className="stack-sm">
                     {review.changes.map((item) => (
-                      <article className="change" key={item.suggested}>
+                      <article className="change" key={item.where + item.current}>
                         <Tag tone="info">{item.where}</Tag>
                         <p className="change-before">{item.current}</p>
                         <p className="change-after">{item.suggested}</p>
@@ -734,8 +762,8 @@ export default function AnalysisPage({
               </div>
               <article className="draft">
                 {([
-                  ['summary', 'Summary'], ['skills', 'Skills'], ['projects', 'Projects'],
-                  ['experience', 'Experience'], ['education', 'Education'], ['achievements', 'Achievements'], ['other', 'Additional sections'],
+                  ['header', 'Contact'], ['summary', 'Summary'], ['coursework', 'Coursework'], ['skills', 'Skills'], ['projects', 'Projects'],
+                  ['experience', 'Experience'], ['education', 'Education'], ['achievements', 'Achievements'], ['certifications', 'Certifications'], ['other', 'Additional sections'],
                 ] as const).map(([key, label]) => {
                   const lines = review.rewritten[key]
                   if (!lines?.length) return null

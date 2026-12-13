@@ -1,0 +1,278 @@
+{
+  "provider": "rules",
+  "role": "Phase 4 Java vacancy",
+  "generated": 1,
+  "plus": [
+    {
+      "title": "Spring Boot",
+      "detail": "Named skill in a concrete activity.",
+      "evidence": "Designed RESTful APIs using Spring Boot for portfolio updates."
+    },
+    {
+      "title": "REST APIs",
+      "detail": "Named skill in a concrete activity.",
+      "evidence": "Designed RESTful APIs using Spring Boot for portfolio updates."
+    },
+    {
+      "title": "PostgreSQL",
+      "detail": "Named skill in a concrete activity.",
+      "evidence": "Engineered a PostgreSQL database schema for portfolio holdings."
+    },
+    {
+      "title": "Résumé basics",
+      "detail": "Passing checks: Core sections, Recognisable headings, Action verbs, Readable bullets, Professional voice.",
+      "evidence": ""
+    }
+  ],
+  "minus": [
+    {
+      "title": "SQL is missing from your résumé",
+      "detail": "No mention of SQL was found in the text we read. Add it only if you have used it.",
+      "severity": "high"
+    },
+    {
+      "title": "Java needs stronger evidence",
+      "detail": "Listed in the project stack. Implementation of this skill is unverified.",
+      "severity": "high"
+    },
+    {
+      "title": "OOP needs stronger evidence",
+      "detail": "Skill mentioned without a supporting activity.",
+      "severity": "high"
+    },
+    {
+      "title": "Data Structures needs stronger evidence",
+      "detail": "Skill mentioned without a supporting activity.",
+      "severity": "high"
+    },
+    {
+      "title": "Algorithms needs stronger evidence",
+      "detail": "Skill mentioned without a supporting activity.",
+      "severity": "high"
+    },
+    {
+      "title": "Git needs stronger evidence",
+      "detail": "Skill mentioned without a supporting activity.",
+      "severity": "high"
+    },
+    {
+      "title": "Docker is missing from your résumé",
+      "detail": "No mention of Docker was found in the text we read. Add it only if you have used it.",
+      "severity": "medium"
+    },
+    {
+      "title": "AWS is missing from your résumé",
+      "detail": "No mention of AWS was found in the text we read. Add it only if you have used it.",
+      "severity": "medium"
+    },
+    {
+      "title": "Maven is missing from your résumé",
+      "detail": "No mention of Maven was found in the text we read. Add it only if you have used it.",
+      "severity": "medium"
+    },
+    {
+      "title": "JUnit is missing from your résumé",
+      "detail": "No mention of JUnit was found in the text we read. Add it only if you have used it.",
+      "severity": "medium"
+    },
+    {
+      "title": "Hibernate is missing from your résumé",
+      "detail": "No mention of Hibernate was found in the text we read. Add it only if you have used it.",
+      "severity": "medium"
+    },
+    {
+      "title": "Microservices is missing from your résumé",
+      "detail": "No mention of Microservices was found in the text we read. Add it only if you have used it.",
+      "severity": "medium"
+    },
+    {
+      "title": "Contact email",
+      "detail": "No email address found in the reviewed text.",
+      "severity": "medium"
+    },
+    {
+      "title": "Phone number",
+      "detail": "No phone number detected in the reviewed text.",
+      "severity": "medium"
+    },
+    {
+      "title": "Portfolio or code link",
+      "detail": "No qualifying portfolio or profile URL detected.",
+      "severity": "medium"
+    },
+    {
+      "title": "Résumé length",
+      "detail": "120 words. Aim for 250–800 for a one-page student résumé.",
+      "severity": "medium"
+    },
+    {
+      "title": "Dates and years",
+      "detail": "No recognised date range found.",
+      "severity": "medium"
+    },
+    {
+      "title": "Measurable impact",
+      "detail": "0 lines contain a number or measurable result.",
+      "severity": "medium"
+    },
+    {
+      "title": "Required keywords",
+      "detail": "8 of 9 appear in the reviewed résumé.",
+      "severity": "high"
+    },
+    {
+      "title": "Preferred keywords",
+      "detail": "0 of 6 appear in the reviewed résumé.",
+      "severity": "high"
+    }
+  ],
+  "changes": [
+    {
+      "where": "Projects or coursework",
+      "current": "No mention of SQL in the résumé text.",
+      "suggested": "Add a real project or coursework bullet that uses SQL: what you built, the tools, and one result. Leave it out if you have not used it.",
+      "reason": "SQL is required for this target.",
+      "section": "projects",
+      "draft": ""
+    },
+    {
+      "where": "Projects or coursework",
+      "current": "Java is listed but not shown in a project bullet.",
+      "suggested": "Move Java into a project or experience bullet and describe what you built with it.",
+      "reason": "Java is required for this target.",
+      "section": "projects",
+      "draft": ""
+    },
+    {
+      "where": "Projects or coursework",
+      "current": "OOP is listed but not shown in a project bullet.",
+      "suggested": "Move OOP into a project or experience bullet and describe what you built with it.",
+      "reason": "OOP is required for this target.",
+      "section": "projects",
+      "draft": ""
+    },
+    {
+      "where": "Projects or coursework",
+      "current": "Data Structures is listed but not shown in a project bullet.",
+      "suggested": "Move Data Structures into a project or experience bullet and describe what you built with it.",
+      "reason": "Data Structures is required for this target.",
+      "section": "projects",
+      "draft": ""
+    },
+    {
+      "where": "Projects or coursework",
+      "current": "Algorithms is listed but not shown in a project bullet.",
+      "suggested": "Move Algorithms into a project or experience bullet and describe what you built with it.",
+      "reason": "Algorithms is required for this target.",
+      "section": "projects",
+      "draft": ""
+    },
+    {
+      "where": "Projects or coursework",
+      "current": "Git is listed but not shown in a project bullet.",
+      "suggested": "Move Git into a project or experience bullet and describe what you built with it.",
+      "reason": "Git is required for this target.",
+      "section": "projects",
+      "draft": ""
+    },
+    {
+      "where": "Projects",
+      "current": "Portfolio Management Platform",
+      "suggested": "[Action verb] portfolio Management Platform — [your result — e.g. 30% faster, 500 users].",
+      "reason": "start with an action verb; add one measurable result",
+      "section": "projects",
+      "draft": "Portfolio Management Platform."
+    },
+    {
+      "where": "Projects",
+      "current": "Stack: Java, React, Spring Boot, PostgreSQL",
+      "suggested": "[Action verb] stack: Java, React, Spring Boot, PostgreSQL — [your result — e.g. 30% faster, 500 users].",
+      "reason": "start with an action verb; add one measurable result",
+      "section": "projects",
+      "draft": "Stack: Java, React, Spring Boot, PostgreSQL."
+    },
+    {
+      "where": "Projects",
+      "current": "Designed RESTful APIs using Spring Boot for portfolio updates.",
+      "suggested": "Designed RESTful APIs using Spring Boot for portfolio updates — [your result — e.g. 30% faster, 500 users].",
+      "reason": "add one measurable result",
+      "section": "projects",
+      "draft": "Designed RESTful APIs using Spring Boot for portfolio updates."
+    },
+    {
+      "where": "Projects",
+      "current": "Engineered a PostgreSQL database schema for portfolio holdings.",
+      "suggested": "Engineered a PostgreSQL database schema for portfolio holdings — [your result — e.g. 30% faster, 500 users].",
+      "reason": "add one measurable result",
+      "section": "projects",
+      "draft": "Engineered a PostgreSQL database schema for portfolio holdings."
+    },
+    {
+      "where": "Projects",
+      "current": "Implemented user authentication for portfolio accounts.",
+      "suggested": "Implemented user authentication for portfolio accounts — [your result — e.g. 30% faster, 500 users].",
+      "reason": "add one measurable result",
+      "section": "projects",
+      "draft": "Implemented user authentication for portfolio accounts."
+    },
+    {
+      "where": "Projects",
+      "current": "Stock Market Analytics Dashboard",
+      "suggested": "[Action verb] stock Market Analytics Dashboard — [your result — e.g. 30% faster, 500 users].",
+      "reason": "start with an action verb; add one measurable result",
+      "section": "projects",
+      "draft": "Stock Market Analytics Dashboard."
+    }
+  ],
+  "rewritten": {
+    "title": "Phase 4 Java vacancy — suggested résumé",
+    "summary": [],
+    "header": [],
+    "coursework": [
+      "Object-Oriented Programming, Data Structures and Algorithms"
+    ],
+    "skills": [
+      "Java, Python, C, C++, React, Spring Boot, FastAPI, Flask, PostgreSQL, SQLite, Git",
+      "REST APIs"
+    ],
+    "projects": [
+      "Portfolio Management Platform.",
+      "Stack: Java, React, Spring Boot, PostgreSQL.",
+      "Designed RESTful APIs using Spring Boot for portfolio updates.",
+      "Engineered a PostgreSQL database schema for portfolio holdings.",
+      "Implemented user authentication for portfolio accounts.",
+      "Stock Market Analytics Dashboard.",
+      "Built a FastAPI dashboard to visualize stock market trends.",
+      "Optimized backend data processing and database queries.",
+      "Financial Transaction Fraud Detection System.",
+      "Developed a machine learning pipeline using supervised learning algorithms.",
+      "Performed feature engineering, data preprocessing, and model training using Python.",
+      "Evaluated model performance using Precision, Recall, F1-Score, and ROC-AUC."
+    ],
+    "experience": [
+      "No professional experience."
+    ],
+    "education": [
+      "Bachelor of Science in Computer Science (currently pursuing)",
+      "CGPA: 8.35/10"
+    ],
+    "achievements": [],
+    "certifications": [
+      "Synthetic Engineering Certificate"
+    ],
+    "other": [],
+    "to_learn": [
+      "SQL"
+    ]
+  },
+  "notes": [
+    "Suggested draft — verify every line before you use it."
+  ],
+  "format_version": [
+    7,
+    4,
+    "rules",
+    "1018aa2291c36a4b"
+  ],
+  "revision": 0
+}

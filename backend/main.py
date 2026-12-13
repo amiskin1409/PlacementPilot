@@ -24,10 +24,11 @@ from sqlalchemy.exc import IntegrityError
 
 from starlette.concurrency import run_in_threadpool
 
+from .requirements_parser import normalize_target
 from .documents import page_text, reviewed_pdf_pages
 from .ocr import OcrUnavailable, recognize_pages
 from .db import engine
-from .deps import digest, password_hash, query, student
+from .deps import owned_analysis, digest, password_hash, query, student
 from . import evidence as ev
 from .routes import ai as ai_routes
 from .routes import catalog as catalog_routes
@@ -163,6 +164,8 @@ def parse_resume(body: Source, u=Depends(student)):
 
 @app.post("/api/parse/target")
 def parse_target(body: Source, u=Depends(student)):
+    if not body.raw.strip():
+        raise HTTPException(422, "Paste a job description or select a role template.")
     return ev.parse_target(body.raw)
 
 
@@ -283,6 +286,18 @@ class Target(Source):
     target: dict[str, list[str]]
 
 
+def reviewed_target(fields):
+    if set(fields) - {"review"} != {"required", "preferred", "responsibilities", "eligibility", "deadlines"}:
+        raise HTTPException(422, "Review the target fields first.")
+    if sum(len(line) for values in fields.values() for line in values) > 100000:
+        raise HTTPException(422, "Use up to 100,000 characters of reviewed requirements.")
+    return normalize_target(fields)
+
+
+def profile_version(profile):
+    return digest(json.dumps([profile.get("raw") or "", profile.get("sections") or {}, profile.get("column_pages") or []], sort_keys=True))
+
+
 def present(id, s, revision):
     return dict(id=id, revision=revision, **s, report=ev.report(s), proposals=ev.proposals(s), tailored=ev.version(s))
 
@@ -292,12 +307,10 @@ def create(body: Target, u=Depends(student)):
     profile = json.loads(u["profile"])
     if not profile:
         raise HTTPException(422, "Save the reviewed master resume first.")
-    if set(body.target) - {"review"} != {"required", "preferred", "responsibilities", "eligibility", "deadlines"}:
-        raise HTTPException(422, "Review the target fields first.")
-    target = body.target.copy()
-    for group in ("required", "preferred"):
-        target[group] = ev.distinct(target[group])
-    s = dict(title=body.title, kind=body.kind, notice=body.raw, target=target, sections=profile["sections"],
+    if not body.title.strip() or not body.raw.strip():
+        raise HTTPException(422, "Provide a job title and description.")
+    target = reviewed_target(body.target)
+    s = dict(title=body.title, kind=body.kind, notice=body.raw, target=target, profile_version=profile_version(profile), sections=profile["sections"],
              original=profile["raw"], column_pages=profile.get("column_pages", []), decisions={}, approved=[])
     if body.reference:
         s["reference"] = body.reference.model_dump()
@@ -308,21 +321,18 @@ def create(body: Target, u=Depends(student)):
     return present(id, s, 0)
 
 
-def owned(db, id, owner):
-    row = query(db, "SELECT snapshot,revision FROM analyses WHERE id=:id AND student=:owner", id=id, owner=owner).first()
-    if not row:
-        raise HTTPException(404, "Analysis unavailable.")
-    return json.loads(row.snapshot), row.revision
-
-
 @app.get("/api/analyses/{id}")
 def get_analysis(id: str, u=Depends(student)):
     with engine.connect() as db:
-        return present(id, *owned(db, id, u["id"]))
+        snapshot, revision = owned_analysis(db, id, u["id"])
+    current = json.loads(u["profile"])
+    changed = (snapshot.get("profile_version") or profile_version({**snapshot, "raw": snapshot.get("original")})) != profile_version(current)
+    return {**present(id, snapshot, revision), "profile_changed": changed}
 
 
 class Change(BaseModel):
-    action: Literal["decision", "approval", "detail", "reference"]
+    action: Literal["decision", "approval", "detail", "reference", "requirements", "refresh_profile"]
+    target: dict[str, list[str]] | None = None
     revision: int
     key: str = ""
     kind: Literal["confirmed", "learning", "unresolved"] = "unresolved"
@@ -339,10 +349,21 @@ class Change(BaseModel):
 @app.patch("/api/analyses/{id}")
 def change(id: str, body: Change, u=Depends(student)):
     with engine.begin() as db:
-        s, rev = owned(db, id, u["id"])
+        s, rev = owned_analysis(db, id, u["id"])
         if rev != body.revision:
             raise HTTPException(409, "This version changed. Reopen it before editing.")
-        if body.action == "decision":
+        if body.action == "requirements":
+            s["target"] = reviewed_target(body.target or {})
+            valid = set(s["target"]["required"] + s["target"]["preferred"])
+            s["decisions"] = {k: v for k, v in s["decisions"].items() if k in valid}
+            s["approved"] = []
+        elif body.action == "refresh_profile":
+            profile = json.loads(query(db, "SELECT profile FROM students WHERE id=:id", id=u["id"]).scalar_one())
+            if not profile:
+                raise HTTPException(422, "Save your reviewed résumé first.")
+            s.update(original=profile["raw"], sections=profile["sections"], column_pages=profile.get("column_pages", []),
+                     profile_version=profile_version(profile), decisions={}, approved=[])
+        elif body.action == "decision":
             if body.key not in s["target"]["required"] + s["target"]["preferred"]:
                 raise HTTPException(422, "Unknown skill.")
             if body.kind == "confirmed" and not (ev.concrete(body.detail) and ev.mentions(body.key, body.detail)):
@@ -381,17 +402,22 @@ def change(id: str, body: Change, u=Depends(student)):
                        s=json.dumps(s), id=id, owner=u["id"], rev=rev)
         if result.rowcount != 1:
             raise HTTPException(409, "Reopen the updated analysis.")
-    return present(id, s, rev+1)
+    current = profile if body.action == "refresh_profile" else json.loads(u["profile"])
+    snapshot_version = s.get("profile_version") or profile_version({**s, "raw": s.get("original")})
+    return {**present(id, s, rev+1), "profile_changed": snapshot_version != profile_version(current)}
 
 
 @app.get("/api/analyses/{id}/pdf")
 def pdf(id: str, u=Depends(student)):
     with engine.connect() as db:
-        s, _ = owned(db, id, u["id"])
+        s, _ = owned_analysis(db, id, u["id"])
     stream = io.BytesIO()
     styles = getSampleStyleSheet()
     flow = []
-    for section, lines in ev.version(s).items():
+    sections = ev.version(s)
+    if ev.has_coaching_placeholder(sections):
+        raise HTTPException(422, "Replace the unfinished coaching placeholder before exporting.")
+    for section, lines in sections.items():
         if not lines:
             continue
         if section not in {"header", "summary"}:
@@ -405,7 +431,7 @@ def pdf(id: str, u=Depends(student)):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "app": "PlacementPilot"}
+    return {"ok": True, "app": "PlacementPilot", "review_format": review_routes.REVIEW_FORMAT_VERSION}
 
 
 for module in (
