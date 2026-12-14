@@ -24,6 +24,25 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 
+.skip-link {
+  position: fixed;
+  top: .5rem;
+  left: .5rem;
+  z-index: 100;
+  background: var(--green);
+  color: #fff;
+  padding: .6rem 1rem;
+  border-radius: 10px;
+  text-decoration: none;
+  font-weight: 650;
+  transform: translateY(-160%);
+  transition: transform .2s var(--ease);
+}
+.skip-link:focus, .skip-link:focus-visible { transform: translateY(0); }
+.table-wrap { overflow-x: auto; }
+.table-wrap table { min-width: 420px; }
+.content:focus { outline: none; }
+
 body {
   margin: 0;
   background: var(--paper);
@@ -425,6 +444,16 @@ label small { font-weight: 400; display: block; margin-top: .25rem; }
 .pill { border-radius: 99px; padding: .18rem .58rem; font-size: .74rem; font-weight: 700; background: #eef2ea; color: var(--ink-soft); white-space: nowrap; }
 .pill.good { background: #dbefdc; color: #276242; }
 .pill.mid { background: #f5e9c8; color: #72520f; }
+.pill.info { background: #e1ecf5; color: #245a7a; }
+.notice-row {
+  background: var(--warm);
+  border: 1px solid #ead8a8;
+  color: var(--amber);
+  border-radius: 10px;
+  padding: .5rem .8rem;
+  font-size: .86rem;
+  margin: 0 0 .7rem;
+}
 .tag { display: inline-flex; align-items: center; border-radius: 99px; padding: .16rem .58rem; font-size: .71rem; font-weight: 650; background: #edf1e9; color: #385446; white-space: nowrap; }
 .tag.good { background: #dcefdc; color: #276242; }
 .tag.mid { background: #f5e9c8; color: #72520f; }
@@ -930,6 +959,15 @@ blockquote cite { display: block; font-style: normal; font-size: .72rem; color: 
   .platform-art { display: none; }
 }
 
+@media (max-width: 430px) {
+  .grid-4, .readiness-grid, .mini-grid, .filters, .section-picker { grid-template-columns: 1fr; }
+  .filters .search { grid-column: span 1; }
+  .content { padding-left: .85rem; padding-right: .85rem; }
+  .topbar { padding-left: .85rem; padding-right: .85rem; }
+  h1 { font-size: clamp(1.75rem, 8vw, 2.4rem); }
+  .panel { padding: 1rem; }
+}
+
 
 .auth-form { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: clamp(1.5rem, 4vw, 2.5rem); box-shadow: var(--shadow-md); }
 .auth-copy { margin: auto 0; }
@@ -1048,3 +1086,11 @@ blockquote cite { display: block; font-style: normal; font-size: .72rem; color: 
 .wizard-fields { min-width: 0; border: 0; margin: 0; padding: 0; }
 
 .ring-label strong { font-size: clamp(.78rem, 20cqi, 1.45rem); }
+
+.preparation-plan, .preparation-plan fieldset, .preparation-plan label, .preparation-plan .panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.preparation-plan fieldset { margin: 0; border: 0; padding: 0; }
+.preparation-plan select, .preparation-plan input { max-width: 100%; }
+.preparation-plan details { margin-block: .65rem; }

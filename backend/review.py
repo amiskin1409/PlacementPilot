@@ -9,11 +9,10 @@ from __future__ import annotations
 import re
 import time
 
-from . import evidence, llm
-from .catalog import mentions
+from . import evidence, llm, tailor
 
+from .grounded_wording import wording
 from .metrics import measurements
-CLEAN_OPEN = re.compile(r"^I\s+(?=(?:built|created|designed|implemented|tested|deployed|developed|wrote)\b)", re.I)
 
 MEASURES = (
     (r"\b(?:model|classifier|machine learning|prediction|training)\b",
@@ -27,15 +26,6 @@ MEASURES = (
 )
 
 
-def _tidy(line: str) -> str:
-    text = CLEAN_OPEN.sub("", " ".join(line.split()))
-    if text and text[0].islower():
-        text = text[0].upper() + text[1:]
-    if text and not text.endswith((".", "!", "?")):
-        text += "."
-    return text
-
-
 def _project_changes(lines):
     changes = []
     edits = {}
@@ -46,7 +36,7 @@ def _project_changes(lines):
             if (line == block["title"] or evidence.stack_like(body) or
                     not (evidence.ACTION.search(body) or (evidence.BULLET.match(line) and len(body.split()) >= 5))):
                 continue
-            draft = _tidy(line)
+            draft = wording(line)
             edits[line] = draft
             reason = ""
             has_measure = measurements(line) or re.search(
@@ -78,13 +68,16 @@ def _dedupe(items: list[dict], key: str = "title") -> list[dict]:
 
 
 def build_review(snapshot: dict, insight: dict, role_name: str = "selected role") -> dict:
-    sections = snapshot.get("sections", {}) or {}
     decisions = snapshot.get("decisions", {}) or {}
     required = list(insight.get("required", []))
     rows = insight.get("rows", [])
     strengths = insight.get("strengths", [])
     gaps = insight.get("gaps", [])
     ats = insight.get("ats", {}) or {}
+    # Deterministic, evidence-based ordering and normalisation. The proposal
+    # never adds a fact; it reuses the reviewed lines.
+    tailoring = tailor.propose(snapshot, insight)
+    planned = tailoring["sections"]
 
     plus = []
     for row in strengths[:6]:
@@ -96,7 +89,7 @@ def build_review(snapshot: dict, insight: dict, role_name: str = "selected role"
             }
         )
     lines = [line for key in ("projects", "experience", "achievements", "certifications")
-             for line in sections.get(key, [])]
+             for line in planned.get(key, [])]
     metric_lines = sum(1 for line in lines if measurements(line))
     if metric_lines:
         plus.append(
@@ -125,7 +118,7 @@ def build_review(snapshot: dict, insight: dict, role_name: str = "selected role"
         if mandatory:
             changes.append(dict(where="Projects or coursework", current=title, suggested=advice,
                                 reason=f"{row['skill']} is required for this target.", section="projects", draft=""))
-    project_changes, project_edits = _project_changes(sections.get("projects", []))
+    project_changes, project_edits = _project_changes(planned.get("projects", []))
     changes.extend(project_changes)
     for check in ats.get("checks", []):
         if check["pass"] or not check.get("fix") or check["group"] == "keyword":
@@ -134,40 +127,35 @@ def build_review(snapshot: dict, insight: dict, role_name: str = "selected role"
         changes.append(dict(where=check["group"].title(), current=check["label"],
                             suggested=check["fix"], reason=check["detail"]))
 
-    proven = [row["skill"] for row in rows if row["exact"] == 1]
     missing = [row["skill"] for row in rows if row["skill"] in required and row["primary_state"] == "missing"]
-    summary = list(sections.get("summary", []))
+    summary = list(planned.get("summary", []))
 
-    skills = [line for line in (sections.get("skills", []) or []) if str(line).strip()]
-    existing = " ".join(skills)
-    for skill in required:
-        if skill in proven and not mentions(skill, existing):
-            skills.append(skill)
-
-    projects = list(sections.get("projects", []) or [])
-    for decision in decisions.values():
-        if decision.get("kind") == "confirmed" and decision.get("detail"):
-            projects.append(decision["detail"])
+    skills = [line for line in (planned.get("skills", []) or []) if str(line).strip()]
+    projects = list(planned.get("projects", []) or [])
+    approved = set(snapshot.get("approved", []))
+    confirmed = [d["detail"] for skill,d in decisions.items() if "fact:"+skill in approved
+                 and d.get("kind") == "confirmed" and d.get("detail")]
 
     rewritten = {
         "title": f"{role_name} — suggested résumé",
         "summary": summary,
-        "header": list(sections.get("header", [])),
-        "coursework": list(sections.get("coursework", [])),
+        "header": list(planned.get("header", [])),
+        "coursework": list(planned.get("coursework", [])),
         "skills": skills,
         "projects": [project_edits.get(line, line) for line in projects],
-        "experience": [_tidy(line) for line in (sections.get("experience", []) or [])],
-        "education": [line for line in (sections.get("education", []) or []) if str(line).strip()],
-        "achievements": [line for line in (sections.get("achievements", []) or []) if str(line).strip()],
-        "certifications": [line for line in (sections.get("certifications", []) or []) if str(line).strip()],
-        "other": list(sections.get("other", [])),
+        "experience": [wording(line) for line in (planned.get("experience", []) or [])],
+        "education": [line for line in (planned.get("education", []) or []) if str(line).strip()],
+        "achievements": [line for line in (planned.get("achievements", []) or []) if str(line).strip()],
+        "certifications": [line for line in (planned.get("certifications", []) or []) if str(line).strip()],
+        "other": list(planned.get("other", [])),
+        "confirmed evidence": confirmed,
         "to_learn": missing,
     }
 
     provider = "rules"
     notes = ["Suggested draft — verify every line before you use it."]
     if llm.settings()["enabled"]:
-        enhanced = _llm_rewrite({"projects": projects, "experience": sections.get("experience", [])}, rewritten)
+        enhanced = _llm_rewrite({"projects": projects, "experience": planned.get("experience", [])}, rewritten)
         if enhanced:
             for key, value in enhanced.items():
                 if value:
@@ -183,6 +171,7 @@ def build_review(snapshot: dict, insight: dict, role_name: str = "selected role"
         "minus": _dedupe(minus),
         "changes": _dedupe(changes, key="current"),
         "rewritten": rewritten,
+        "tailoring": tailoring,
         "notes": notes,
     }
 

@@ -102,7 +102,7 @@
   ],
   "Microservices": [
     {"title": "Microservices", "platform": "microservices.io", "url": "https://microservices.io/", "type": "article", "hours": 10},
-    {"title": "Microservices with Spring", "platform": "Baeldung", "url": "https://www.baeldung.com/spring-microservices", "type": "article", "hours": 8}
+    {"title": "Microservices with Spring", "platform": "Spring", "url": "https://spring.io/microservices", "type": "article", "hours": 8}
   ],
   "Communication": [
     {"title": "Technical Communication", "platform": "Google", "url": "https://developers.google.com/tech-writing", "type": "course", "hours": 5}

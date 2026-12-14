@@ -1,4 +1,9 @@
 """Mock-interview preparation and integration with the partner platform."""
+from collections import OrderedDict
+from hashlib import sha256
+from datetime import datetime
+from threading import Lock
+
 import json
 import os
 import re
@@ -6,9 +11,9 @@ import time
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from .. import evidence, interview_rubrics, match
+from .. import llm, evidence, interview_prep, interview_rubrics
 from ..metrics import measurements
 from ..catalog import role as role_pack
 from ..db import engine
@@ -17,33 +22,32 @@ from ..deps import query, student
 router = APIRouter(prefix="/api", tags=["interview"])
 PLATFORM = os.getenv("INTERVIEW_PLATFORM_URL", "https://www.incruit.online/")
 
-CHECKLIST = [
-    "Re-read the job description and your tailored résumé side by side.",
-    "Prepare a 90-second introduction: who you are, what you build, why this role.",
-    "Pick two projects and rehearse problem → approach → result → trade-off.",
-    "Solve three easy/medium DSA problems out loud, explaining complexity.",
-    "Prepare two thoughtful questions for the interviewer.",
-    "Use the STAR structure for behavioural answers.",
-    "Test camera, microphone and internet 15 minutes early.",
-]
-
-BEHAVIOURAL = [
-    "Tell me about yourself.",
-    "Walk me through the project you are most proud of.",
-    "Describe a technical disagreement in a team and how you handled it.",
-    "Tell me about a time you had to learn something quickly.",
-    "What is one weakness you are actively fixing?",
-    "Why do you want this role and this company?",
-]
-
 STATUSES = ["planned", "completed", "cancelled"]
+
+
+def schedule_time(value: str) -> datetime:
+    """Interpret date-only and naive times locally, and convert explicit offsets."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:[T ].+)?", value):
+        raise ValueError("Use an ISO date or timestamp.")
+    parsed = datetime.fromisoformat(value)
+    try:
+        return parsed.astimezone().replace(tzinfo=None) if parsed.tzinfo else parsed
+    except (OverflowError, OSError) as exc:
+        raise ValueError("Timestamp outside the local calendar range.") from exc
 
 
 class SessionCreate(BaseModel):
     role: str = "software-engineer"
-    scheduled: str | None = None
+    scheduled: str | None = Field(default=None, max_length=40)
     interviewer: str = Field(default="", max_length=120)
     notes: str = Field(default="", max_length=2000)
+
+    @field_validator("scheduled")
+    @classmethod
+    def validate_schedule(cls, value):
+        if value:
+            schedule_time(value)
+        return value or None
 
 
 class SessionUpdate(BaseModel):
@@ -66,30 +70,37 @@ def sessions(db, owner: str) -> list[dict]:
 
 
 def prep(profile: dict, role_id: str, pack: dict) -> dict:
-    questions = list(BEHAVIOURAL)
-    questions.extend(item[1] for item in interview_rubrics.for_role(pack))
-    topics = pack.get("interviewTopics", [])
-    for topic in topics[:5]:
-        questions.append(f"Revise {topic} and be ready to explain the core concepts with one example.")
-    gaps = []
-    if profile:
-        insight = match.role_fit(profile, role_id)
-        for project in insight.get("project_evidence", [])[:2]:
-            edge = project["evidence"][0]
-            questions.append(f"Where did {edge['skill']} fit in {project['title']}, and how did you check the result?")
-        gaps = [row["skill"] for row in insight.get("gaps", [])[:4]]
-        for skill in gaps:
-            questions.append(f"How would you get productive with {skill} in your first month?")
     return {
-        "role": role_id,
-        "role_name": pack["name"],
+        **interview_prep.prepare(profile, role_id),
         "platform": PLATFORM,
         "platform_note": "Book a live demo interview on the partner platform. PlacementPilot only links out; the session happens on incruit.online.",
-        "checklist": CHECKLIST,
-        "prep_questions": questions,
-        "topics": topics,
-        "gaps": gaps,
     }
+
+
+# Process-local, bounded cache. Do not retain raw profile text as a cache key.
+_prep_cache = OrderedDict()
+_cache_lock = Lock()
+_key_locks = [Lock() for _ in range(16)]
+
+
+def cached_prep(owner, raw, pack):
+    config = llm.settings()
+    fingerprint = sha256(raw.encode()).hexdigest()
+    key = (owner, fingerprint, pack["id"], config["enabled"], config["base"], llm.task_model("interview",config))
+    with _key_locks[hash(key) % len(_key_locks)]:
+        with _cache_lock:
+            item = _prep_cache.get(key)
+            if item and item[0] > time.monotonic():
+                _prep_cache.move_to_end(key)
+                return item[1]
+        value = prep(json.loads(raw), pack["id"], pack)
+        if not config["enabled"] or value["ai"]["used"]:
+            with _cache_lock:
+                _prep_cache[key] = (time.monotonic()+180, value)
+                _prep_cache.move_to_end(key)
+                if len(_prep_cache) > 128:
+                    _prep_cache.popitem(last=False)
+        return value
 
 
 @router.get("/interview")
@@ -97,10 +108,9 @@ def interview(role: str = "software-engineer", u=Depends(student)):
     pack = role_pack(role)
     if not pack:
         raise HTTPException(404, "Unknown role.")
-    profile = json.loads(u["profile"])
     with engine.connect() as db:
         history = sessions(db, u["id"])
-    return {**prep(profile, pack["id"], pack), "sessions": history}
+    return {**cached_prep(u["id"], u["profile"], pack), "sessions": history}
 
 
 class DrillAnswer(BaseModel):
@@ -133,8 +143,38 @@ def drill_feedback(body: DrillAnswer, u=Depends(student)):
             else:
                 query(db, "DELETE FROM interview_focus WHERE student=:owner AND role=:role AND skill=:skill",
                       owner=u["id"], role=pack["id"], skill=rubric["skill"])
-    return {"rubric": rubric, "signals": [label for label, present, _ in signals if present],
-            "suggestions": [hint for _, present, hint in signals if not present]}
+    hints = [hint for _, present, hint in signals if not present]
+    if rubric:
+        hints.extend(["Explain how you would verify " + concept + " in this scenario." for concept in rubric["review"]])
+        hints.append(rubric["followup"])
+    else:
+        hints.append("Connect one specific decision in your answer to the question and explain how you checked it.")
+    hints = list(dict.fromkeys(hints))
+    provider = "rules"
+    if llm.settings()["enabled"] and len(hints) > 1:
+        # Send coaching choices only. The student's answer and résumé stay local.
+        result = llm.chat_json("Select one next coaching step. Return JSON with edits containing one integer index.",
+                               json.dumps(hints), task="feedback")
+        try:
+            selected = llm.IndexChoices.model_validate(result).edits
+        except ValueError:
+            selected = []
+        if len(selected) == 1 and 0 <= selected[0] < len(hints):
+            hints.insert(0, hints.pop(selected[0]))
+            provider = "llm"
+    caution = ""
+    if rubric and rubric["skill"] == "Machine Learning" and re.search(
+        r"\baccuracy alone (?:is enough|is sufficient|always works)\b", answer, re.I
+    ):
+        caution = "Accuracy alone can hide rare-class errors. Inspect precision and recall on a representative split."
+    return {"provider":provider, "rubric":rubric,
+            "technical": caution or ("Compare your reasoning with these reference concepts. Term matches alone cannot establish correctness."
+                          if rubric else "Technical correctness requires a question-specific reference or human review."),
+            "relevance": ("Your answer mentions a reference concept." if rubric and rubric["mentioned"] else
+                          "Explain explicitly how your answer addresses the question."),
+            "explanation": ("Your answer connects a reason to an action." if re.search(r"\b(because|therefore|so that)\b",answer,re.I)
+                            else "Explain why you chose that approach and identify a trade-off."),
+            "signals":[label for label,present,_ in signals if present], "suggestions":hints}
 
 
 @router.post("/interview/sessions")

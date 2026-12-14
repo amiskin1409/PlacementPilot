@@ -192,6 +192,8 @@ def client(monkeypatch):
     from backend import db, main
     from sqlalchemy.pool import StaticPool
     isolated = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    from collections import OrderedDict
+    monkeypatch.setattr(main, "_auth_attempts", OrderedDict())
     original = db.engine
     for module in list(sys.modules.values()):
         if getattr(module, "__name__", "").startswith("backend") and getattr(module, "engine", None) is original:

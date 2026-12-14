@@ -1,3 +1,4 @@
+import PreparationPlan from './PreparationPlan'
 import { useEffect, useState } from 'react'
 import type { Analysis, AIPolish, InsightRow, Insights, Review, ReviewChange, Role } from '../api'
 import { api } from '../api'
@@ -131,6 +132,66 @@ function ReadinessSimulator({ id, insight, roles }: { id: string; insight: Insig
   </details>
 }
 
+function TailoringSummary({ review, analysis, busy, onRestore }: {
+  review: Review | null
+  analysis: Analysis
+  busy: boolean
+  onRestore: () => Promise<void>
+}) {
+  if (!review?.tailoring) return null
+  const tailoring = review.tailoring
+  const approved = analysis.approved
+  const orderKey = (key: string) => approved.includes(key) ? 'Approved for export' : 'Not applied yet'
+  return <Panel title="Deterministic tailoring" eyebrow="ORDER · NORMALISE · COMPARE">
+    <p className="muted">
+      Only reviewed content is reordered or normalised. Missing target skills are never
+      inserted, and your master profile is unchanged.
+    </p>
+    <div className="compare">
+      <div><small>Original project order</small><ol>{tailoring.projects.original.map(title => <li key={title}>{title}</li>)}</ol></div>
+      <div><small>Proposed project order</small><ol>{tailoring.projects.proposed.map(title => <li key={title}>{title}</li>)}</ol></div>
+    </div>
+    <p className="fine-print">Project order · {orderKey('order:projects')}</p>
+    {tailoring.projects.moves.length > 0 && <details>
+      <summary>Why each project moved</summary>
+      <div className="stack-sm">
+        {tailoring.projects.moves.map(move => <article className="change" key={move.title}>
+          <strong>{move.title}</strong>
+          <p>{move.reason}</p>
+          {move.evidence[0] && <blockquote>{move.evidence[0]}</blockquote>}
+          {move.skills.length > 0 && <small>Evidence: {move.skills.join(', ')}</small>}
+        </article>)}
+      </div>
+    </details>}
+    <div className="compare">
+      <div><small>Original skills</small><pre>{tailoring.skills.original.join('\n') || 'No skills recorded'}</pre></div>
+      <div><small>Proposed skills</small><pre>{tailoring.skills.lines.join('\n') || 'No skills recorded'}</pre></div>
+    </div>
+    <p className="fine-print">Skill order · {orderKey('order:skills')}</p>
+    {tailoring.skills.normalised.length > 0 && <p className="fine-print">
+      Spelling normalised · {tailoring.skills.normalised.map(item => item.before + ' → ' + item.after).join(', ')}
+    </p>}
+    {tailoring.skills.removed.length > 0 && <p className="fine-print">Duplicates removed · {tailoring.skills.removed.join(', ')}</p>}
+    <div className="compare">
+      <div><small>ATS estimate before</small><p>{tailoring.ats.before.score ?? 'Not available'}%</p></div>
+      <div><small>ATS estimate after</small><p>{tailoring.ats.after.score ?? 'Not available'}%</p></div>
+    </div>
+    <p className="fine-print">{tailoring.ats.explanation}</p>
+    <p className="fine-print">
+      Career readiness unchanged · {tailoring.readiness.before ?? 'not calculated'}%.
+      {' '}Ordering presentation cannot change evidence-backed readiness.
+    </p>
+    {tailoring.excluded.length > 0 && <details>
+      <summary>Required skills deliberately not added</summary>
+      <ul>{tailoring.excluded.map(item => <li key={item.skill}><strong>{item.skill}</strong> · {item.reason}</li>)}</ul>
+    </details>}
+    <div className="button-row">
+      <button className="quiet" disabled={busy || !approved.some(key => key.startsWith('order:') || key.startsWith('dedupe:'))}
+        onClick={() => void onRestore()}>Restore original order</button>
+    </div>
+  </Panel>
+}
+
 export default function AnalysisPage({
   id,
   role, roles,
@@ -147,6 +208,14 @@ export default function AnalysisPage({
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [insight, setInsight] = useState<Insights | null>(null)
   const [tab, setTab] = useState('Overview')
+  const [projectOrder, setProjectOrder] = useState<number[] | null>(null)
+  useEffect(() => setProjectOrder(null), [id, analysis?.revision])
+  const [template, setTemplate] = useState("standard")
+  const [omitted, setOmitted] = useState<string[]>([])
+  useEffect(() => { setOmitted([]); setTemplate("standard") }, [id])
+  const [exportComparison, setExportComparison] = useState<{label:string;before:number;after:number}[]>([])
+  const [formatChanges, setFormatChanges] = useState<string[]>([])
+  useEffect(() => { setExportComparison([]); setExported(null) }, [id, analysis?.revision, template, omitted, projectOrder])
   const [exported, setExported] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -207,7 +276,7 @@ export default function AnalysisPage({
   }, [id, role?.id])
 
   useEffect(() => {
-    if ((tab === 'Review' || tab === 'Improved résumé') && !review) void loadReview()
+    if ((tab === 'Review' || tab === 'Improved résumé' || tab === 'Tailored résumé') && !review) void loadReview()
   }, [tab, id, review])
 
   async function run(task: () => Promise<void>) {
@@ -311,8 +380,26 @@ export default function AnalysisPage({
     })
   }
 
+  async function restoreTailoring() {
+    if (!analysis) return
+    return run(async () => {
+      let next = analysis
+      const reversible = next.proposals
+        .map(item => item.key)
+        .filter(key => key.startsWith('order:') || key.startsWith('dedupe:'))
+      for (const key of reversible) {
+        if (!next.approved.includes(key)) continue
+        next = await api<Analysis>(`analyses/${id}`, 'PATCH', {
+          action: 'approval', key, enabled: false, revision: next.revision,
+        })
+      }
+      setAnalysis(next)
+      setNote('Original project and skill order restored for this tailored version.')
+    })
+  }
+
   async function askAi() {
-    const lines = analysis?.sections?.projects?.filter(Boolean) ?? []
+    const lines = (analysis?.proposals ?? []).filter(p => p.key.startsWith('bullet:')).map(p => p.before).filter(Boolean).slice(0, 12)
     if (!lines.length) return
     return run(async () => {
       const result = await api<AIPolish>('ai/polish', 'POST', { lines, role: role?.id ?? 'software-engineer' })
@@ -325,7 +412,7 @@ export default function AnalysisPage({
   if (!analysis || !insight) return <Loading label="Opening analysis…" />
 
   const exporting = tab === 'Tailored résumé'
-  const tabs = ['Overview', 'Evidence', 'ATS', 'Review', 'Improved résumé']
+  const tabs = ['Overview', 'Skill gaps', 'Evidence', 'ATS', 'Review', 'Improved résumé']
   const coverage = (score: number | null) => score === null ? 'Not specified' : score + '%'
 
   function showTab(value: string) {
@@ -336,7 +423,8 @@ export default function AnalysisPage({
 
   async function download() {
     await run(async () => {
-      const response = await fetch(`/api/analyses/${id}/pdf`)
+      const approved = await api<{id:string;comparison:typeof exportComparison;format_changes:string[]}>(`analyses/${id}/approved-exports`, "POST", {revision: analysis!.revision, template, project_order: projectOrder, sections: Object.keys(analysis!.tailored).filter(name => !omitted.includes(name))})
+      const response = await fetch(`/api/approved-exports/${approved.id}/pdf`)
       if (!response.ok || !response.headers.get('content-type')?.includes('application/pdf')) throw new Error('PDF export failed. Please try again.')
       const pdf = URL.createObjectURL(await response.blob())
       const link = document.createElement('a')
@@ -344,6 +432,8 @@ export default function AnalysisPage({
       link.download = 'tailored-resume.pdf'
       link.click()
       window.setTimeout(() => URL.revokeObjectURL(pdf), 30000)
+      setExportComparison(approved.comparison)
+      setFormatChanges(approved.format_changes)
       setExported(analysis!.revision)
       setNote('Your PDF is ready. The browser download has started.')
     })
@@ -458,6 +548,7 @@ export default function AnalysisPage({
       </div>
 
       </>}
+      {tab === 'Skill gaps' && <PreparationPlan key={id + analysis.revision} id={id} revision={analysis.revision} roles={roles} role={role?.id || 'software-engineer'} skills={insight.gaps.map(r=>r.skill)} go={go} />}
       {tab === 'Overview' && (
         <div className="stack">
           {analysis.reference && <Panel title="Your checker comparison">
@@ -755,6 +846,10 @@ export default function AnalysisPage({
                 résumé. If a line still needs a number or detail, add it in the Review
                 tab and regenerate.
               </p>
+              {review.tailoring?.projects.changed && <p className="fine-print">
+                Projects are ordered by evidence for this target. Your master profile keeps
+                the original order; review or restore it in Tailored résumé.
+              </p>}
               <div className="button-row">
                 <a className="button" href={`/api/analyses/${id}/resume.pdf`}>Download suggested PDF</a>
                 <button className="quiet" disabled={reviewBusy} onClick={() => void loadReview(true)}>Regenerate draft</button>
@@ -793,6 +888,7 @@ export default function AnalysisPage({
 
       {tab === 'Tailored résumé' && (
         <div className="stack">
+          <TailoringSummary review={review} analysis={analysis} busy={busy} onRestore={restoreTailoring} />
           <Panel title="Approve only what is true" eyebrow="TAILORED VERSION">
             <p className="muted">Your master profile never changes. Approved edits are applied only to this target's PDF.</p>
             {analysis.proposals.length === 0 ? <Empty title="No edits suggested">Confirm evidence in the Evidence tab to unlock fact additions.</Empty> : (
@@ -807,6 +903,8 @@ export default function AnalysisPage({
                       <div><small>Original</small><pre>{proposal.before || 'No supporting statement'}</pre></div>
                       <div><small>Proposed</small><pre>{proposal.after}</pre></div>
                     </div>
+                    {proposal.reason && <p className="fine-print">{proposal.reason}</p>}
+                    {proposal.evidence && <blockquote>{proposal.evidence}</blockquote>}
                     <label className="check">
                       <input
                         type="checkbox"
@@ -821,7 +919,7 @@ export default function AnalysisPage({
               </div>
             )}
             <div className="button-row">
-              <button className="quiet" disabled={busy || !analysis.sections.projects?.some(Boolean)} onClick={() => void askAi()}>Polish a bullet with AI</button>
+              <button className="quiet" disabled={busy || !analysis.proposals.some(p => p.key.startsWith('bullet:'))} onClick={() => void askAi()}>Polish a bullet with AI</button>
             </div>
             {polish && (
               <div className="ai-box">
@@ -831,6 +929,9 @@ export default function AnalysisPage({
                     <pre className="before">{suggestion.before}</pre>
                     <pre className="after">{suggestion.after}</pre>
                     <small>{suggestion.note}</small>
+                    {analysis.proposals.filter(p => p.key.startsWith('bullet:') && p.before === suggestion.before && p.after === suggestion.after).map(p =>
+                      <button key={p.key} className="quiet" disabled={busy || analysis.approved.includes(p.key)} onClick={() => void approve(p.key,true,analysis.revision)}>
+                        {analysis.approved.includes(p.key) ? 'Approved for this target' : 'Approve wording for this target'}</button>)}
                   </div>
                 ))}
               </div>
@@ -838,9 +939,19 @@ export default function AnalysisPage({
           </Panel>
 
           <Panel title="Final résumé preview">
+            <label>PDF layout <select value={template} onChange={e => setTemplate(e.target.value)}><option value="standard">Standard</option><option value="compact">Compact</option><option value="professional">Professional</option></select></label>
+            {analysis.project_blocks?.length > 1 && !omitted.includes('projects') && <fieldset><legend>Project order in PDF</legend>
+              {(projectOrder ?? analysis.project_blocks.map((_,i) => i)).map((index, position, order) => <div key={index}>
+                {analysis.project_blocks[index].title || 'Untitled project'} <button className="quiet" disabled={!position} onClick={() => {
+                  const next = [...order]
+                  next.splice(position - 1, 0, next.splice(position, 1)[0])
+                  setProjectOrder(next)
+                }}>Move up</button></div>)}</fieldset>}
+            <fieldset><legend>Include sections</legend>{Object.entries(analysis.tailored).filter(([,lines]) => lines.some(line => line.trim())).map(([name]) =>
+              <label key={name}><input type="checkbox" checked={!omitted.includes(name)} onChange={e => setOmitted(e.target.checked ? omitted.filter(n => n !== name) : [...omitted, name])} />{name}</label>)}</fieldset>
             <article className="draft">
-              {Object.entries(analysis.tailored).filter(([, lines]) => lines.some(line => line.trim())).map(([name, lines]) => (
-                <section key={name}>{name !== 'summary' && <h3>{name}</h3>}{lines.map((line, index) => <p key={index}>{line}</p>)}</section>
+              {Object.entries(analysis.tailored).filter(([name, lines]) => !omitted.includes(name) && lines.some(line => line.trim())).map(([name, lines]) => (
+                <section key={name}>{name !== 'summary' && name !== 'header' && <h3>{name}</h3>}{(name === 'projects' && projectOrder ? projectOrder.flatMap(i => analysis.project_blocks[i]?.lines ?? []) : lines).map((line, index) => <p key={index}>{line}</p>)}</section>
               ))}
             </article>
             <div className="button-row">
@@ -848,6 +959,9 @@ export default function AnalysisPage({
               <button className="quiet" disabled={busy} onClick={() => go('Roadmap')}>{exported === analysis.revision ? 'Continue to study plan →' : 'Open study plan'}</button>
             </div>
           </Panel>
+          {exportComparison.length > 0 && <Panel title="Approved PDF comparison"><div className="table-wrap"><table><thead><tr><th>Measure</th><th>Original</th><th>Approved PDF</th></tr></thead>
+            <tbody>{exportComparison.map(row => <tr key={row.label}><td>{row.label}</td><td>{row.before}%</td><td>{row.after}%</td></tr>)}</tbody></table></div>
+            <p>{formatChanges.length ? 'Changed format checks · ' + formatChanges.join(', ') : 'The format checks stayed the same.'}</p></Panel>}
           <Panel title="Target details" eyebrow="FROM THE NOTICE">
             {(['responsibilities', 'eligibility', 'deadlines'] as const).map((key) => (
               <div key={key}>

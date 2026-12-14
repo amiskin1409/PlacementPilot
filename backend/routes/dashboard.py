@@ -1,5 +1,6 @@
 """One endpoint that powers the student readiness dashboard."""
 import json
+from datetime import date
 
 from fastapi import APIRouter, Depends
 
@@ -8,11 +9,10 @@ from ..catalog import role as role_pack
 from ..db import engine
 from ..deps import query, student
 from ..roadmap import progress as roadmap_progress
-from .jobs import JOBS, decorate, saved_ids
+from .interview import schedule_time
+from .jobs import JOBS, STATUSES, decorate, saved_ids, scheduled_events
 
 router = APIRouter(prefix="/api", tags=["dashboard"])
-
-STATUSES = ["saved", "applied", "oa", "interview", "offer", "rejected"]
 
 
 def filled(lines) -> bool:
@@ -74,9 +74,21 @@ def dashboard(u=Depends(student)):
             "SELECT status,COUNT(*) AS n FROM applications WHERE student=:owner GROUP BY status",
             owner=u["id"],
         ).mappings().all()
+        app_events = query(
+            db,
+            "SELECT id,status,company,role,next_step,next_date,deadline,assessment_date,interview_date FROM applications "
+            "WHERE student=:owner",
+            owner=u["id"],
+        ).mappings().all()
         interview_rows = query(
             db,
             "SELECT status,COUNT(*) AS n FROM interview_sessions WHERE student=:owner GROUP BY status",
+            owner=u["id"],
+        ).mappings().all()
+        interview_upcoming_rows = query(
+            db,
+            "SELECT id,role,scheduled,interviewer FROM interview_sessions "
+            "WHERE student=:owner AND status='planned' ORDER BY scheduled ASC",
             owner=u["id"],
         ).mappings().all()
         saved = saved_ids(db, u["id"])
@@ -120,11 +132,40 @@ def dashboard(u=Depends(student)):
     ]
     counts = {status: 0 for status in STATUSES}
     for row in app_rows:
-        counts[row["status"]] = row["n"]
+        counts[row["status"]] = counts.get(row["status"], 0) + row["n"]
     total_apps = sum(counts.values())
+    today = date.today()
+    upcoming_apps = scheduled_events(app_events, today)
     interview_counts = {"planned": 0, "completed": 0, "cancelled": 0}
     for row in interview_rows:
         interview_counts[row["status"]] = row["n"]
+    interview_upcoming = []
+    for row in interview_upcoming_rows:
+        scheduled = (row["scheduled"] or "").strip()
+        if not scheduled:
+            continue
+        try:
+            local_time = schedule_time(scheduled)
+            days = (local_time.date() - today).days
+        except (ValueError, OverflowError, OSError):
+            continue
+        if days < 0:
+            continue
+        try:
+            role_name = role_pack(row["role"])["name"]
+        except (KeyError, TypeError):
+            role_name = row["role"]
+        interview_upcoming.append({
+            "id": row["id"],
+            "local_time": local_time.isoformat(),
+            "role": row["role"],
+            "role_name": role_name,
+            "scheduled": scheduled,
+            "interviewer": row["interviewer"] or "",
+            "days": days,
+        })
+
+    interview_upcoming.sort(key=lambda event: (event["local_time"], event["id"]))
 
     plan = json.loads(roadmap_row["plan"]) if roadmap_row else None
     plan_progress = roadmap_progress(plan) if plan else {"done": 0, "total": 0, "percent": 0}
@@ -140,7 +181,8 @@ def dashboard(u=Depends(student)):
     ]
     readiness = round(sum(part["score"] * part["weight"] for part in parts) / 100, 1)
 
-    jobs = [decorate(job, profile, saved) for job in JOBS.values()]
+    role_cache: dict = {}
+    jobs = [decorate(job, profile, saved, role_cache=role_cache) for job in JOBS.values()]
     jobs.sort(key=lambda item: item["match"]["fit"], reverse=True)
 
     actions = []
@@ -175,8 +217,15 @@ def dashboard(u=Depends(student)):
             "summary": plan.get("summary") if plan else None,
             "role_name": plan.get("role_name") if plan else None,
         },
-        "applications": {"counts": counts, "total": total_apps},
-        "interview": interview_counts,
+        "applications": {
+            "counts": counts,
+            "total": total_apps,
+            "upcoming": upcoming_apps[:5],
+            "upcoming_7d": sum(1 for item in upcoming_apps if 0 <= item["days"] <= 7),
+            "upcoming_30d": sum(1 for item in upcoming_apps if 0 <= item["days"] <= 30),
+            "overdue": sum(1 for item in upcoming_apps if item["days"] < 0),
+        },
+        "interview": {**interview_counts, "upcoming": interview_upcoming[:5]},
         "jobs": jobs[:3],
         "next_actions": actions[:5],
     }

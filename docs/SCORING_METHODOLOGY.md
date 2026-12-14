@@ -31,3 +31,19 @@ The simulator applies hypothetical mention or demonstrated-project credit in the
 Canonicalize the reviewed slots and score each OR group once. For each present requirement group, divide the number of slots containing an affirmative name or alias by the number of slots. Combine the unrounded percentages with relative weights 3 for mandatory and 1 for preferred, omitting absent groups. Round the result to the nearest integer, with exact halves rounded to even. Format is the rounded percentage of checklist weight passed. The target estimate is the equally weighted mean of these two rounded components, rounded by the same rule. Deductions shown for individual checks are shares of their own group.
 
 An empty technical target has no target estimate or evidence-based readiness. The API retains the format-only checklist score for existing consumers and exposes the nullable target estimate separately. Eligibility conditions and topic-scoped practice counts have zero weight. Source-backed semantic evidence can increase readiness even when an exact keyword is absent.
+
+## Phase 5 preparation projections
+
+The simulator and preparation optimizer use the same projection function. It overlays the assumed evidence level on the reviewed requirement rows and calls the same readiness calculation used by actual analysis. A demonstrated requirement retains its current credit. The observed project component stays fixed. Each selected bundle is scored together with the existing rounding and component normalization.
+
+The separate preparation priority uses mandatory status, prerequisite value, marginal gain per hour, verification opportunities, project fit and available time. Study hours and assessment results affect coaching and planning only. Details of the objectives, bounded search, effort assumptions, and exhaustive reference check appear in the [Phase 5 QA report](../PHASE_5_QA_REPORT.md).
+
+## Phase 6 roadmap scheduling
+
+The roadmap does not invent a second curriculum. It takes the selected Phase 5 bundle, its dependency-ordered activities and its budget. Daily capacity is the chosen hours per day, or weekly hours divided by seven. Activities consume capacity in order; a long task is split across dates by subtracting from the remaining fractional capacity. Completed and skipped activities are retained within the owning analysis revision and consume no new scheduled hours. A skipped foundation defers its dependents. Self-reported progress is stored separately from practice attempts and never changes evidence credit or career readiness.
+
+## Phase 7 tailoring
+
+Project order is presentation only. Each reviewed project receives a score from supported mandatory evidence (demonstrated above mentioned), supported preferred evidence, overlap with the matched role pack's project focus, and concrete implementation lines. Ties keep the reviewed order. All projects are retained. Skill items keep their category labels; catalogue aliases are canonicalised, duplicates are removed and items are ordered by the same requirement relevance. Exact duplicate lines may be removed with approval. No missing requirement, future learning goal or invented metric is inserted.
+
+The before/after ATS comparison uses the existing format/keyword formula on the same target. Career readiness is not recalculated from presentation, so an unchanged readiness value is expected. Approved order, dedupe and existing fact proposals are applied only to the target-scoped PDF. Details and measurements appear in the [Phase 7 QA report](../PHASE_7_QA_REPORT.md).

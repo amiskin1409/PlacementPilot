@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Application, Tracker } from '../api'
+import type { Application, Tracker, ApprovedExport } from '../api'
 import { api, STATUS_LABELS } from '../api'
 import { Empty, ErrorNote, Loading, Panel } from '../components'
 
@@ -12,8 +12,11 @@ function AppCard({
   onNotes,
   onDelete,
   onDragStart,
-  onDragEnd,
+  onDragEnd, exports, onEdit, prepare,
 }: {
+  exports: ApprovedExport[]
+  prepare: (id:string) => void
+  onEdit: (fields: FormData) => Promise<void>
   item: Application
   statuses: string[]
   busy: boolean
@@ -54,6 +57,21 @@ function AppCard({
         <textarea rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Recruiter, deadline, next round…" />
         <button className="quiet" disabled={busy} onClick={() => void onNotes(item, notes)}>Save note</button>
       </details>
+      <details><summary>Schedule and résumé</summary>
+        <form onSubmit={e => { e.preventDefault(); void onEdit(new FormData(e.currentTarget)) }}>
+          <label>Company<input name="company" required defaultValue={item.company} maxLength={160}/></label>
+          <label>Role<input name="role" required defaultValue={item.role} maxLength={160}/></label>
+          <label>Application deadline<input type="date" name="deadline" defaultValue={item.deadline || ''}/></label>
+          <label>Interview date<input type="date" name="interview_date" defaultValue={item.interview_date || ''}/></label>
+          <label>Assessment date<input type="date" name="assessment_date" defaultValue={item.assessment_date || ''}/></label>
+          <label>Approved résumé<select name="export_id" defaultValue={item.export_id || ''}><option value="">None selected</option>
+            {exports.map(e => <option key={e.id} value={e.id}>{e.title} · revision {e.revision} · {e.template} · {e.id.slice(0,6)}</option>)}</select></label>
+          <button disabled={busy}>Save application details</button>
+        </form>
+        {item.export_id && <a href={`/api/approved-exports/${item.export_id}/pdf`}>Download associated résumé</a>}
+        {exports.filter(e => e.id === item.export_id).map(e => <button key={e.id} onClick={() => prepare(e.analysis)}>Open target preparation</button>)}
+        <h4>Stage history</h4>{item.history.map((event, i) => <p key={i}>{STATUS_LABELS[event.status] || event.status} · {new Date(event.created * 1000).toLocaleDateString()}</p>)}
+      </details>
       <div className="card-actions">
         {item.apply_url && <a href={item.apply_url} target="_blank" rel="noreferrer">Career page ↗</a>}
         <button className="link danger" disabled={busy} onClick={() => void onDelete(item)}>Remove</button>
@@ -62,17 +80,21 @@ function AppCard({
   )
 }
 
-export default function TrackerPage({ go, onChanged }: { go: (page: string) => void; onChanged: () => void }) {
+export default function TrackerPage({ go, onChanged, prepare }: { prepare: (id:string) => void; go: (page: string) => void; onChanged: () => void }) {
   const [data, setData] = useState<Tracker | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
+  const [exports, setExports] = useState<ApprovedExport[]>([])
+  const [company, setCompany] = useState('')
+  const [stage, setStage] = useState('')
   const [adding, setAdding] = useState(false)
   const [dragId, setDragId] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
 
   async function load() {
-    const value = await api<Tracker>('tracker')
+    const [value, versions] = await Promise.all([api<Tracker>('tracker'), api<ApprovedExport[]>('approved-exports')])
+    setExports(versions)
     setData(value)
   }
 
@@ -114,6 +136,8 @@ export default function TrackerPage({ go, onChanged }: { go: (page: string) => v
   if (error && !data) return <ErrorNote error={error} />
   if (!data) return <Loading label="Opening tracker…" />
 
+  const items = data.items.filter(i => i.company.toLowerCase().includes(company.toLowerCase()) && (!stage || stage === i.status))
+  const visibleStages = data.statuses.filter(s => !stage || stage === s)
   const total = data.items.length
 
   return (
@@ -144,17 +168,20 @@ export default function TrackerPage({ go, onChanged }: { go: (page: string) => v
             <label><span>Company</span><input name="company" required maxLength={160} pattern=".*\S.*" /></label>
             <label><span>Job title</span><input name="role" required maxLength={160} pattern=".*\S.*" /></label>
             <label><span>Job link (optional)</span><input name="url" type="url" pattern="https?://.+" placeholder="https://" /></label>
-            <label><span>Stage</span><select name="status">{data.statuses.map(stage => <option value={stage} key={stage}>{STATUS_LABELS[stage]}</option>)}</select></label>
+            <label><span>Stage</span><select name="status">{data.statuses.map(stage => <option value={stage} key={stage}>{STATUS_LABELS[stage] || stage}</option>)}</select></label>
           </div>
           <button disabled={busy}>Save application</button>
         </form>
       </Panel>}
 
+      <div className="form-grid"><label>Filter company<input value={company} onChange={e => setCompany(e.target.value)}/></label>
+        <label>Filter stage<select value={stage} onChange={e => setStage(e.target.value)}><option value="">All stages</option>{data.statuses.map(s => <option key={s} value={s}>{STATUS_LABELS[s] || s}</option>)}</select></label></div>
+      {total > 0 && !items.length && <p>No matching applications.</p>}
       <div className="grid-6">
-        {data.statuses.map((status) => (
+        {visibleStages.map((status) => (
           <article className="mini" key={status}>
             <small>{STATUS_LABELS[status] ?? status}</small>
-            <strong>{data.counts[status] ?? 0}</strong>
+            <strong>{items.filter(i => i.status === status).length}</strong>
           </article>
         ))}
       </div>
@@ -165,7 +192,7 @@ export default function TrackerPage({ go, onChanged }: { go: (page: string) => v
         </Empty>
       ) : (
         <div className="kanban">
-          {data.statuses.map((status) => (
+          {visibleStages.map((status) => (
             <div
               className={`kanban-column ${over === status ? 'drop-target' : ''}`}
               key={status}
@@ -182,11 +209,12 @@ export default function TrackerPage({ go, onChanged }: { go: (page: string) => v
                 drop(status)
               }}
             >
-              <header><strong>{STATUS_LABELS[status] ?? status}</strong><span>{data.counts[status] ?? 0}</span></header>
-              {data.items.filter((item) => item.status === status).map((item) => (
+              <header><strong>{STATUS_LABELS[status] ?? status}</strong><span>{items.filter(i => i.status === status).length}</span></header>
+              {items.filter((item) => item.status === status).map((item) => (
                 <AppCard
                   key={item.id}
-                  item={item}
+                  item={item} exports={exports} prepare={prepare}
+                  onEdit={fields => act(async () => { await api(`tracker/${item.id}`, 'PATCH', Object.fromEntries(['company','role','deadline','interview_date','assessment_date','export_id'].map(key => [key, fields.get(key)]))); setNote('Application details saved.') })}
                   statuses={data.statuses}
                   busy={busy}
                   dragging={dragId === item.id}

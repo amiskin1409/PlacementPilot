@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from .. import match
+from .. import match, preparation
 from ..catalog import canonical, resources, role as role_pack
 from ..roadmap import estimated_hours, fallback_resources
 from ..db import engine
@@ -33,25 +33,6 @@ class Scenario(BaseModel):
     comparison_role: str | None = Field(default=None, max_length=100)
 
 
-def scenario_result(snapshot, current, assumptions):
-    applicable = {}
-    for row in current["rows"]:
-        if row["exact"] >= 1:
-            continue
-        skill = row["skill"]
-        options = [assumptions[name] for name in {skill, *skill.split(" or ")} if name in assumptions]
-        if options:
-            applicable[skill] = "project" if "project" in options else "mention"
-    projected = match.insights(snapshot, assumptions=applicable)
-    score = projected["readiness"]
-    return {
-        "current": current["readiness"], "projected": score,
-        "delta": round(score - current["readiness"], 1) if score is not None else None,
-        "coverage": projected["role_fit"],
-        "remaining": [r["skill"] for r in projected["gaps"]],
-    }
-
-
 @router.post("/analyses/{analysis_id}/simulate")
 def simulate(analysis_id: str, scenario: Scenario, u=Depends(student)):
     with engine.connect() as db:
@@ -60,7 +41,7 @@ def simulate(analysis_id: str, scenario: Scenario, u=Depends(student)):
     valid = set(current["required"] + current["preferred"])
     if scenario.skills.keys() - valid:
         raise HTTPException(422, "Choose skills from the reviewed analysis.")
-    result = scenario_result(snapshot, current, scenario.skills)
+    result = match.project_readiness(current, scenario.skills)
     remaining = {row["skill"] for row in current["gaps"]}
     result["hours"] = sum(estimated_hours(resources().get(s) or fallback_resources(s)) for s in scenario.skills
                           if s in remaining)
@@ -69,7 +50,7 @@ def simulate(analysis_id: str, scenario: Scenario, u=Depends(student)):
         if not pack:
             raise HTTPException(422, "Unknown comparison role.")
         alternate = {**snapshot, "target": {"required": pack["required"], "preferred": pack["preferred"]}}
-        result["comparison"] = scenario_result(alternate, match.insights(alternate), scenario.skills)
+        result["comparison"] = match.project_readiness(match.insights(alternate), scenario.skills)
     return result
 
 
@@ -130,3 +111,62 @@ def recommend_role(u=Depends(student)):
     if not profile:
         raise HTTPException(422, "Save the master résumé first.")
     return {"recommendation": match.recommend_role(profile, u["id"])}
+
+class PreparationRequest(preparation.Preferences):
+    revision: int = Field(ge=0)
+
+
+class TaskUpdate(BaseModel):
+    revision: int = Field(ge=0)
+    skill: str = Field(min_length=1, max_length=256)
+    status: Literal["Not started", "In progress", "Completed (self-reported)", "Awaiting verification"]
+
+
+@router.get("/analyses/{analysis_id}/preparation")
+def preparation_settings(analysis_id: str, u=Depends(student)):
+    with engine.connect() as db:
+        _, revision = owned_analysis(db, analysis_id, u["id"])
+        raw = query(db, "SELECT preferences FROM preparation_preferences WHERE analysis=:a AND student=:s AND revision=:r",
+                    a=analysis_id, s=u["id"], r=revision).scalar()
+        statuses = dict(query(db, "SELECT skill,status FROM preparation_tasks WHERE analysis=:a AND student=:s AND revision=:r",
+                              a=analysis_id, s=u["id"], r=revision).all())
+    return {"revision": revision, "preferences": json.loads(raw) if raw else None, "progress": statuses}
+
+
+@router.post("/analyses/{analysis_id}/preparation")
+def preparation_plan(analysis_id: str, body: PreparationRequest, u=Depends(student)):
+    with engine.connect() as db:
+        snapshot, revision = owned_analysis(db, analysis_id, u["id"])
+        if body.revision != revision:
+            raise HTTPException(409, "The reviewed target changed. Reopen the analysis.")
+        attempts = query(db, "SELECT result FROM attempts WHERE student=:s AND status='submitted' ORDER BY submitted,id",
+                         s=u["id"]).scalars().all()
+    counts = verified_answers(attempts)
+    for topic, count in verified_answers(attempts, section="coding").items():
+        counts[topic] = counts.get(topic, 0) + count
+    try:
+        result = preparation.prepare(snapshot, body, counts)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    with engine.begin() as db:
+        _, latest = owned_analysis(db, analysis_id, u["id"])
+        if latest != revision:
+            raise HTTPException(409, "The reviewed target changed. Reopen the analysis.")
+        query(db, "INSERT INTO preparation_preferences (analysis,student,revision,preferences) VALUES (:a,:s,:r,:p) "
+                  "ON CONFLICT(analysis,student,revision) DO UPDATE SET preferences=excluded.preferences",
+              a=analysis_id,s=u["id"],r=revision,p=body.model_dump_json(exclude={"revision"}))
+    return {**result, "revision": revision}
+
+
+@router.patch("/analyses/{analysis_id}/preparation")
+def update_preparation_task(analysis_id: str, body: TaskUpdate, u=Depends(student)):
+    with engine.begin() as db:
+        snapshot, revision = owned_analysis(db, analysis_id, u["id"])
+        if body.revision != revision:
+            raise HTTPException(409, "The reviewed target changed. Reopen the analysis.")
+        if body.skill not in {r["skill"] for r in match.insights(snapshot)["gaps"]}:
+            raise HTTPException(422, "Choose an actionable reviewed requirement.")
+        query(db, "INSERT INTO preparation_tasks (analysis,student,revision,skill,status) VALUES (:a,:s,:r,:k,:v) "
+                  "ON CONFLICT(analysis,student,revision,skill) DO UPDATE SET status=excluded.status",
+              a=analysis_id,s=u["id"],r=revision,k=body.skill,v=body.status)
+    return {"skill": body.skill, "status": body.status, "revision": revision}

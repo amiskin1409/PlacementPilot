@@ -424,27 +424,25 @@ def report(s):
     return result
 
 
-def proposals(s):
+def proposals(s, report_data=None):
+    from . import tailor
+    from .grounded_wording import wording
     items = []
-    rows = report(s)["required"]
+    report_data = report_data if report_data is not None else report(s)
+    rows = report_data["required"]
     for row in rows:
         if row["decision"].get("kind") == "confirmed":
             items.append(dict(key="fact:" + row["skill"], label="Add confirmed evidence", before="", after=row["excerpt"]))
-    for section in ["projects", "skills"]:
-        original = s["sections"].get(section, [])
-        if section == "projects":
-            blocks = project_blocks(original)
-            blocks.sort(key=lambda block: -sum(mentions(r["skill"], "\n".join(block["lines"])) for r in rows))
-            ordered = [line for block in blocks for line in block["lines"]]
-        else:
-            ordered = sorted(original, key=lambda line: -sum(mentions(r["skill"], line) for r in rows))
-        if original != ordered:
-            items.append(dict(key="order:" + section, label="Prioritise relevant " + section,
-                              before="\n".join(original), after="\n".join(ordered)))
+    # Relevant project and skill ordering is deterministic and evidence-based.
+    # The keys stay in the established ``order:`` namespace so existing
+    # approvals and the target-scoped PDF keep working.
+    items.extend(tailor.extra_proposals(
+        s, rows=report_data["required"] + report_data["preferred"],
+        required=s["target"]["required"], preferred=s["target"]["preferred"]))
     for i, line in enumerate(s["sections"].get("projects", [])):
-        cleaner = re.sub(r"^(?:I |My role was to )", "", line).strip()
-        if cleaner != line and cleaner:
-            items.append(dict(key=f"bullet:{i}", label="Tighten project bullet", before=line, after=cleaner[:1].upper()+cleaner[1:]))
+        cleaner = wording(line)
+        if cleaner != line and (ACTION.search(line) or line.startswith("I ")):
+            items.append(dict(key=f"bullet:{i}", label="Tighten project bullet", before=line, after=cleaner))
     for skill in s["target"]["preferred"]:
         d = s["decisions"].get(skill, {})
         if skill not in s["target"]["required"] and d.get("kind") == "confirmed":
@@ -457,17 +455,21 @@ def has_coaching_placeholder(sections):
     return any(re.search(pattern, line, re.I) for lines in sections.values() for line in lines)
 
 
-def version(s):
+def version(s, items=None):
     sections = {k: list(v) for k, v in s["sections"].items()}
-    for item in proposals(s):
-        if item["key"] not in s["approved"]:
+    approved = set(s.get("approved", []))
+    for item in (items if items is not None else proposals(s)):
+        if item["key"] not in approved:
             continue
         key, suffix = item["key"].split(":", 1)
-        if key == "order":
+        if key in ("order", "dedupe"):
             sections[suffix] = item["after"].splitlines()
         elif key == "bullet":
-            index = sections["projects"].index(item["before"])
-            sections["projects"][index] = item["after"]
+            # Match by text so an approved project reorder cannot apply the
+            # edit to the wrong line.
+            target = sections.setdefault("projects", [])
+            if item["before"] in target:
+                target[target.index(item["before"])] = item["after"]
         else:
             sections.setdefault("confirmed evidence", []).append(item["after"])
     return sections
@@ -744,28 +746,32 @@ def summary_suggestion(sections: dict) -> dict | None:
     from . import llm
     if not llm.settings()["enabled"]:
         return None
-    facts = {
-        "skills": skill_inventory(sections)["all"],
-        "projects": [block["title"] for block in project_blocks(sections.get("projects", []) or [])
-                     if block["title"]],
-        "education": [entry["degree"] for entry in education_entries(sections.get("education", []) or [])
-                      if entry["degree"]],
-        "experience": [str(line) for line in sections.get("experience", []) or [] if str(line).strip()],
-    }
-    data = llm.chat_json(
-        "Write a two-sentence résumé summary using only the supplied facts. "
-        "Never invent employers, metrics, dates, degrees or technologies. "
-        "Return only a JSON object with one string field named summary.",
-        json.dumps(facts, ensure_ascii=False),
-    )
-    text = (data or {}).get("summary", "").strip()
-    if not text:
+    from .grounded_wording import DIRECTIVE
+    candidates = []
+    for section in ("projects", "experience", "education", "certifications", "skills"):
+        for line in sections.get(section, []):
+            if (not 5 <= len(line.strip()) <= 240 or DIRECTIVE.search(line) or
+                    CONTACT_LINE.search(line) or has_coaching_placeholder({section:[line]})):
+                continue
+            candidates.append((section, line.strip()))
+            if len(candidates) >= 16:
+                break
+        if len(candidates) >= 16:
+            break
+    if not candidates:
         return None
-    known = {skill.casefold() for skill in facts["skills"]}
-    if any(skill.casefold() not in known for skill in skills_in(text)):
+    # Category and length suffice to select an extractive summary. Keep all source text local.
+    data = llm.chat_json("Select one or two diverse source statements for a short resume summary. "
+                         "Return only JSON with edits containing their zero-based integer indices.",
+                         json.dumps([(category,len(line.split())) for category,line in candidates]), task="summary")
+    try:
+        selected = llm.IndexChoices.model_validate(data).edits
+    except ValueError:
         return None
-    return {"text": text, "label": "AI suggestion — review and approve before saving.",
-            "requires_approval": True, "provider": "llm"}
+    if not 1 <= len(selected) <= 2 or len(set(selected)) != len(selected) or any(not 0 <= i < len(candidates) for i in selected):
+        return None
+    return {"text":" ".join(candidates[i][1] for i in selected), "sources":[candidates[i] for i in selected],
+            "label":"AI suggestion — selected from reviewed lines.", "requires_approval":True, "provider":"llm"}
 
 
 CONTACT_LINE = re.compile(

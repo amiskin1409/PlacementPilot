@@ -45,12 +45,62 @@ def phase4_journey(page):
     page.get_by_text("Evidence-based readiness · 47.4%", exact=True).wait_for()
     page.get_by_role("button", name="ATS", exact=True).click()
     page.get_by_role("heading", name="ATS-style checklist · 58%").wait_for()
+    page.get_by_role("button", name="Skill gaps", exact=True).click()
+    page.get_by_label("Study hours", exact=True).fill("5")
+    page.get_by_label("Available study days").fill("7")
+    page.get_by_label("Compare from career").select_option("backend-developer")
+    page.get_by_label("Compare to career").select_option("full-stack-developer")
+    page.get_by_role("button", name="Calculate preparation strategy").click()
+    page.get_by_text("of 5 available hours", exact=False).wait_for()
+    page.get_by_role("heading", name="Career transition comparison").wait_for()
+    page.locator(".preparation-plan summary").filter(has_text="SQL · Practical verification").click()
+    page.get_by_label("Task progress for SQL").select_option("In progress")
+    page.get_by_text("SQL · Portfolio", exact=False).first.click()
+    page.get_by_text("Compatible project evidence", exact=False).first.wait_for()
+    strategies = page.get_by_label("Strategy", exact=True)
+    if strategies.locator("option").count() > 1:
+        strategies.select_option(index=1)
+    page.get_by_label("Study hours", exact=True).fill("-1")
+    page.get_by_role("button", name="Calculate preparation strategy").click()
+    assert not page.get_by_label("Study hours", exact=True).evaluate("(input) => input.checkValidity()")
+    page.get_by_label("Study hours", exact=True).fill("5")
+    page.get_by_role("button", name="Calculate preparation strategy").click()
+    page.get_by_role("heading", name="Preparation strategy", exact=True).wait_for()
+    page.get_by_role("button",name="Generate selected roadmap").click()
+    page.get_by_role("heading",name="Learning activities").wait_for()
+    page.locator("section.panel").filter(has=page.get_by_role("heading",name="Learning activities")).locator("details summary").first.click()
+    page.get_by_label("Status for",exact=False).first.select_option("done")
+    page.get_by_text("1 of ",exact=False).filter(has_text="completed (self-reported)").first.wait_for()
+    page.reload()
+    nav.get_by_role("button",name="Roadmap",exact=True).click()
+    page.get_by_text("completed (self-reported)",exact=False).first.wait_for()
+    page.get_by_role("button",name="Recalculate future activities").click()
+    page.get_by_label("Roadmap history").wait_for()
+    page.get_by_text("1 of ",exact=False).filter(has_text="completed (self-reported)").first.wait_for()
+    page.get_by_role("button",name="Open practice",exact=True).click()
+    page.get_by_role("heading",name="Configure your test").wait_for()
+    nav.get_by_role("button",name="Analysis").click()
+    page.get_by_role("button",name="Skill gaps",exact=True).click()
+    page.get_by_role("button",name="Calculate preparation strategy").click()
+    page.get_by_role("heading",name="Preparation strategy",exact=True).wait_for()
+    for width in (1280, 390):
+        page.set_viewport_size({"width":width,"height":800})
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.set_viewport_size({"width":1280,"height":820})
+    page.get_by_label("Study hours", exact=True).fill("0")
+    assert page.get_by_role("heading", name="Preparation strategy", exact=True).count() == 0
+    page.get_by_role("button", name="Calculate preparation strategy").click()
+    page.get_by_text("No preparation task fits this selection.").wait_for()
+    page.get_by_role("button", name="Open practice", exact=True).click()
+    page.get_by_role("heading", name="Configure your test").wait_for()
+    nav.get_by_role("button", name="Analysis").click()
     def check_review(method, action):
         with page.expect_response(lambda response: response.url.endswith("/review") and
                                   response.request.method == method) as received:
             action()
         payload = received.value.json()
-        assert payload["format_version"][0] == 9
+        from .routes.review import REVIEW_FORMAT_VERSION
+        assert payload["format_version"][0] == REVIEW_FORMAT_VERSION
         return received.value.url.split("/")[-2]
 
     def check_cards():
@@ -81,6 +131,32 @@ def phase4_journey(page):
     page.locator(".draft").get_by_text("Synthetic Engineering Certificate", exact=True).wait_for()
     open_review()
     check_cards()
+    # Phase 7: deterministic tailoring, approval and restore.
+    page.get_by_role("button", name="Overview", exact=True).click()
+    page.get_by_role("button", name="Continue to export →", exact=True).click()
+    page.get_by_role("heading", name="Deterministic tailoring", exact=True).wait_for()
+    page.get_by_text("ATS estimate before", exact=False).wait_for()
+    page.get_by_text("Proposed project order", exact=False).wait_for()
+    moves = page.get_by_text("Why each project moved", exact=False)
+    if moves.count():
+        moves.first.click()
+    proposal = page.locator("article.proposal").filter(has_text="Order and normalise existing skills")
+    proposal.get_by_label("Include this edit").click()
+    page.get_by_text("Edit approved for this tailored version.", exact=False).wait_for()
+    page.get_by_label("PDF layout").select_option("compact")
+    page.get_by_role("button", name="Move up").nth(1).click()
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Download tailored PDF").click()
+    from pypdf import PdfReader
+    exported = "".join(p.extract_text() for p in PdfReader(download.value.path()).pages)
+    assert "Synthetic Engineering Certificate" in exported and "Coursework" in exported
+    page.get_by_role("heading",name="Approved PDF comparison").wait_for()
+    page.get_by_role("button", name="Restore original order", exact=True).click()
+    page.get_by_text("Original project and skill order restored", exact=False).wait_for()
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.set_viewport_size({"width": 1280, "height": 820})
+    page.get_by_role("button", name="Back to match", exact=True).click()
     page.get_by_role("button", name="Evidence", exact=True).click()
     page.get_by_text("Evidence by project", exact=True).wait_for()
     page.get_by_text("Reviewed job requirements", exact=True).click()
@@ -107,6 +183,67 @@ def phase4_journey(page):
     page.get_by_role("button", name="Phase 4 Java vacancy", exact=False).click()
     page.get_by_role("button", name="ATS", exact=True).click()
     page.get_by_role("heading", name="ATS-style checklist · 25%").wait_for()
+
+    nav.get_by_role("button", name="Matched jobs").click()
+    page.get_by_role("button", name="Add opportunity").click()
+    form = page.locator("form").filter(has=page.get_by_role("button",name="Preview requirements"))
+    form.get_by_label("Company",exact=True).fill("Synthetic Lab")
+    form.get_by_label("Job title").fill("Synthetic Java trainee")
+    form.get_by_label("Job description").fill("Required: Java, SQL. Preferred: Git. Entry level role.")
+    form.get_by_role("button",name="Preview requirements").click()
+    page.get_by_role("button",name="Save imported opportunity").click()
+    page.locator("select").filter(has=page.get_by_role("option", name="All roles",exact=True)).select_option("")
+    page.get_by_label("My imports").check()
+    job = page.locator("article.job").filter(has_text="Synthetic Lab")
+    job.get_by_role("button",name="Save",exact=True).click()
+    job.get_by_role("button",name="Saved ✓").wait_for()
+    job.get_by_role("button",name="Add to tracker").click()
+    job.get_by_role("button",name="In tracker").click()
+    page.get_by_label("Filter company").fill("Synthetic Lab")
+    card = page.locator("article.app-card").filter(has_text="Synthetic Lab")
+    card.get_by_text("Schedule and résumé").click()
+    card.get_by_label("Interview date").fill("2028-05-12")
+    card.get_by_label("Approved résumé").select_option(index=1)
+    card.get_by_role("button",name="Save application details").click()
+    card.get_by_role("link",name="Download associated résumé").wait_for()
+    card.get_by_role("button",name="Open target preparation").click()
+    page.get_by_role("heading",name="Learning activities").wait_for()
+    nav.get_by_role("button",name="Practice library").click()
+    page.get_by_label("Assessment type").select_option("quantitative")
+    page.get_by_label("Questions",exact=True).fill("2")
+    page.get_by_role("button",name="Start timed test").click()
+    with page.expect_response(lambda r: r.url.endswith("/answers")) as saved:
+        page.get_by_role("radio").first.check()
+    assert saved.value.ok
+    page.get_by_role("button",name="Submit now").click()
+    page.get_by_role("heading",name="Topic breakdown").wait_for()
+
+    # Exercise the real optional-polish UI with a synthetic reviewed statement.
+    analysis_url = "/api/analyses/" + aid
+    source = "I built a script in order to test 12 local cases"
+    revision = page.request.get(analysis_url).json()["revision"]
+    assert page.request.patch(analysis_url,data={"action":"detail","section":"projects",
+                                                "detail":source,"revision":revision}).ok
+    nav.get_by_role("button",name="Analysis",exact=True).click()
+    page.get_by_role("button",name="Continue to export",exact=False).click()
+    page.get_by_role("button",name="Polish a bullet with AI").click()
+    box = page.locator(".ai-box")
+    box.get_by_text("OFFLINE SUGGESTION").wait_for()
+    edited = box.locator(".stack-sm").filter(has=page.get_by_text(source,exact=True))
+    edited.get_by_role("button",name="Approve wording for this target").click()
+    page.get_by_text("Edit approved for this tailored version.").wait_for()
+    page.get_by_label("PDF layout").select_option("professional")
+    with page.expect_download() as approved_pdf:
+        page.get_by_role("button",name="Download tailored PDF").click()
+    written = "".join(p.extract_text() for p in PdfReader(approved_pdf.value.path()).pages)
+    assert "Built a script to test 12 local cases." in written
+    assert source not in page.request.get("/api/workspace").json()["profile"]["sections"]["projects"]
+
+
+    nav.get_by_role("button", name="Dashboard").click()
+    schedule = page.locator("section.panel").filter(has=page.get_by_role("heading", name="Next up"))
+    schedule.get_by_text("Synthetic Lab · Synthetic Java trainee", exact=True).wait_for()
+    schedule.get_by_text("2028-05-12", exact=False).wait_for()
 
 
 def run():
@@ -232,6 +369,7 @@ def run():
                     page.get_by_label("Your answer").fill("During a project I built a Python service for 200 users.")
                     page.get_by_role("button", name="Check answer structure").click()
                     page.get_by_text("Context, Action, Outcome", exact=False).wait_for()
+                    page.get_by_text("Offline coaching", exact=False).wait_for()
                     page.set_viewport_size({"width": 390, "height": 844})
                     menu = page.get_by_role("button", name="Open navigation")
                     menu.click()
@@ -243,6 +381,7 @@ def run():
                     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                     phase4_journey(page)
                     assert not errors, errors
+                    print("Test process / port / bundle:", os.getpid(), base, page.locator('script[type="module"]').first.get_attribute("src"))
                     print("API response codes:", dict(api_codes))
                     print("HTTP errors:", statuses, "transport failures:", failed,
                           "console error count:", len(console_errors), "page exceptions:", len(errors))

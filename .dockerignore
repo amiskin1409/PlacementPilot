@@ -9,3 +9,16 @@ __pycache__
 local_tests
 .env
 docs
+.env.*
+**/*.db-*
+**/*.sqlite*
+**/*.pdf
+**/*.docx
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.log
+**/private_resumes/
+**/credentials.json
+**/service-account*.json

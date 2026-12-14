@@ -26,6 +26,7 @@ export default function DashboardPage({
 
   useEffect(() => {
     let live = true
+    setError('')
     api<Dashboard>('dashboard')
       .then((value) => live && setData(value))
       .catch((err: Error) => live && setError(err.message))
@@ -42,10 +43,33 @@ export default function DashboardPage({
   const savedResume = Boolean(data.profile.checks.find(check => check.label === 'Master résumé saved')?.pass)
   const target = data.analyses[0]
   const planId = data.roadmap.analysis
+  function openRoadmap() {
+    const id = planId ?? target?.id
+    if (id) openAnalysis(id, 'Roadmap')
+    else go('Prepare')
+  }
+  const upcoming = [
+    ...(data.applications.upcoming ?? []).map((item) => ({
+      key: `app-${item.id}-${item.field ?? item.next_step}`,
+      days: item.days,
+      sortTime: item.next_date,
+      date: item.next_date,
+      label: item.next_step,
+      detail: `${item.company} · ${item.role}`,
+    })),
+    ...(data.interview.upcoming ?? []).map((item, index) => ({
+      key: `interview-${item.id ?? index}`,
+      days: item.days,
+      sortTime: item.local_time ?? item.scheduled,
+      date: (item.local_time ?? item.scheduled).slice(0, 10),
+      label: 'Mock interview',
+      detail: item.interviewer ? `${item.role_name} · ${item.interviewer}` : item.role_name,
+    })),
+  ].sort((a, b) => a.sortTime.localeCompare(b.sortTime))
   const steps = [
     { label: 'Résumé', done: savedResume, title: 'Add your résumé', detail: 'Upload your résumé or paste your experience to build your profile.', action: 'Open résumé', run: () => go('Profile') },
     { label: 'Target', done: Boolean(target), title: 'Choose a role to prepare for', detail: 'Compare your experience with a company notice or a role template.', action: 'Choose target', run: () => go('Prepare') },
-    { label: 'Roadmap', done: Boolean(planId), title: 'Build your study plan', detail: target ? `Use the skill gaps in ${target.title} to plan your next study sessions.` : 'Generate a study plan from your target.', action: 'Open roadmap', run: () => openAnalysis(planId ?? target.id, 'Roadmap') },
+    { label: 'Roadmap', done: Boolean(planId), title: 'Build your study plan', detail: target ? `Use the skill gaps in ${target.title} to plan your next study sessions.` : 'Generate a study plan from your target.', action: 'Open roadmap', run: openRoadmap },
     { label: 'Practice', done: data.practice.attempts > 0, title: 'Take your first timed test', detail: 'Set a baseline. Your results show which topics need another session.', action: 'Configure test', run: () => go('Practice') },
     { label: 'Applications', done: data.applications.total > 0, title: 'Track your first opportunity', detail: 'Record a role you found or choose one from matched jobs.', action: 'Open tracker', run: () => go('Tracker') },
   ]
@@ -182,7 +206,9 @@ export default function DashboardPage({
           actions={<button className="quiet" onClick={() => go('Jobs')}>See all</button>}
         >
           {data.jobs.length === 0 ? (
-            <Empty title="No matches yet">Add skills and projects to your profile first.</Empty>
+            <Empty title="No matches yet" action={<button onClick={() => go('Profile')}>Complete your profile</button>}>
+              Add skills and projects to your profile first.
+            </Empty>
           ) : (
             <div className="stack-sm">
               {data.jobs.map((job) => (
@@ -199,12 +225,55 @@ export default function DashboardPage({
         </Panel>
       </div>
 
-      {data.roadmap.summary && (
-        <Panel title="Current roadmap" eyebrow="NEXT 4–8 WEEKS" actions={<button className="quiet" onClick={() => planId && openAnalysis(planId, 'Roadmap')}>Open roadmap</button>}>
-          <p>{data.roadmap.summary}</p>
-          <Bar value={data.roadmap.progress.percent} label={`${data.roadmap.role_name ?? 'Roadmap'} progress`} />
+      <div className="grid-2">
+        <Panel
+          title="Next up"
+          eyebrow="YOUR SCHEDULE"
+          actions={<button className="quiet" onClick={() => go('Tracker')}>Open tracker</button>}
+        >
+          {data.applications.overdue > 0 && (
+            <p className="notice-row">{data.applications.overdue} {data.applications.overdue === 1 ? 'item is' : 'items are'} overdue. Update the tracker.</p>
+          )}
+          {upcoming.length === 0 ? (
+            <Empty title="Nothing scheduled" action={<button onClick={() => go('Jobs')}>Find a role to track</button>}>
+              Add a deadline, assessment or interview date in the tracker and it will appear here.
+            </Empty>
+          ) : (
+            <div className="stack-sm">
+              {upcoming.map((item) => (
+                <div className="list-row" key={item.key}>
+                  <span>
+                    <strong>{item.label}</strong>
+                    <small>{item.detail}</small>
+                  </span>
+                  <span className={`pill ${item.days < 0 ? 'low' : item.days === 0 ? 'mid' : 'info'}`}>
+                    {item.days < 0 ? `Overdue · ${item.date}` : item.days === 0 ? 'Today' : item.date}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </Panel>
-      )}
+
+        <Panel
+          title="Current roadmap"
+          eyebrow="NEXT 4–8 WEEKS"
+          actions={<button className="quiet" disabled={!planId && !target} onClick={openRoadmap}>
+            Open roadmap
+          </button>}
+        >
+          {data.roadmap.summary ? (
+            <>
+              <p>{data.roadmap.summary}</p>
+              <Bar value={data.roadmap.progress.percent} label={`${data.roadmap.role_name ?? 'Roadmap'} progress`} />
+            </>
+          ) : (
+            <Empty title="No study plan yet" action={<button onClick={() => go('Prepare')}>Choose a target</button>}>
+              Generate a roadmap from your analysis to see weekly study blocks and project suggestions.
+            </Empty>
+          )}
+        </Panel>
+      </div>
     </div>
   )
 }

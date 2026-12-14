@@ -209,7 +209,21 @@ export function Empty({ title, children, action }: { title: string; children?: R
 }
 
 export function Loading({ label = 'Loading…' }: { label?: string }) {
-  return <div className="loading"><span className="spinner" />{label}</div>
+  return (
+    <div className="loading" role="status" aria-live="polite" aria-busy="true">
+      <span className="spinner" aria-hidden="true" />{label}
+    </div>
+  )
+}
+
+export function StatusMessage({ busy, note }: { busy?: boolean; note?: string }) {
+  if (!busy && !note) return null
+  return (
+    <p className={busy ? 'status working' : 'status'} role="status" aria-live="polite">
+      {busy && <span className="spinner" aria-hidden="true" />}
+      {busy ? 'Working…' : note}
+    </p>
+  )
 }
 
 export function ErrorNote({ error }: { error: string }) {
@@ -243,7 +257,7 @@ const mandatoryLabels = {
 } as const
 
 export function MandatoryBreakdown({ groups }: { groups: import('./api').MandatoryStates }) {
-  return <section><h4>Mandatory requirements</h4>
+  return <section><h3 className="subhead">Mandatory requirements</h3>
     <p>Awaiting verification: {groups.associated.length + groups.academic_or_listed.length + groups.verify.length}</p>
     <ul>{(Object.keys(mandatoryLabels) as (keyof typeof mandatoryLabels)[]).map(key =>
       <li key={key}><strong>{mandatoryLabels[key]} ({groups[key].length})</strong> · {groups[key].join(', ') || 'None'}</li>

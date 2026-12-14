@@ -386,6 +386,65 @@ def ats_checks(profile: dict, target: dict | None = None) -> dict:
     }
 
 
+def coverage(items: list[dict]) -> float | None:
+    """Percentage of target skills mentioned anywhere in the résumé.
+
+    This is the number a keyword-based ATS reports, so it stays close to
+    the score students see in external checkers. Evidence quality is
+    reported separately as ``evidence_score``.
+    """
+    if not items:
+        return None
+    return round(100 * sum(1 for r in items if r["keyword"]) / len(items), 1)
+
+def evidence_pct(items: list[dict]) -> float | None:
+    if not items:
+        return None
+    return round(100 * sum(r["exact"] for r in items) / len(items), 1)
+
+def readiness_result(required_rows, preferred_rows, project_score):
+    required_evidence = evidence_pct(required_rows)
+    preferred_evidence = evidence_pct(preferred_rows)
+    supported_keywords = (round(100 * sum(r["keyword"] and r["exact"] > 0 for r in required_rows)
+                                / len(required_rows), 1) if required_rows else None)
+    components = [
+        ("Mandatory evidence", required_evidence, 55), ("Preferred evidence", preferred_evidence, 15),
+        ("Supported required keywords", supported_keywords, 10), ("Relevant projects", project_score if required_rows else None, 15),
+    ]
+    # Only components that apply are included. Normalised weight = original
+    # weight / sum of applicable weights, so an absent optional group cannot
+    # inflate or deflate the result. Missing required evidence stays at 0 and
+    # remains in the denominator.
+    weight_sum = sum(weight for _, value, weight in components if value is not None)
+    breakdown = [{"label": label, "score": value, "original_weight": weight,
+                  "weight": round(weight / weight_sum, 4)}
+                 for label, value, weight in components if value is not None]
+    readiness = round(max(0.0, min(100.0, sum(item["score"] * item["original_weight"] for item in breakdown) / weight_sum)), 1) if breakdown else None
+    return readiness, breakdown
+
+
+def project_readiness(current, assumptions):
+    """Overlay hypothetical row credit while holding reviewed project evidence fixed."""
+    groups = ([], [])
+    required = set(current["required"])
+    remaining = []
+    for row in current["rows"]:
+        skill = row["skill"]
+        if assumptions and row["exact"] < 1:
+            levels = [assumptions[name] for name in (skill, *skill.split(" or ")) if name in assumptions]
+            if levels:
+                row = {**row, "exact": max(row["exact"], 1 if "project" in levels else 0.5), "keyword": True}
+        groups[int(skill not in required)].append(row)
+        if row["exact"] < 1:
+            remaining.append(skill)
+    score, _ = readiness_result(*groups, current["project_score"])
+    weighted = [(coverage(group), weight) for group, weight in zip(groups, (3, 1)) if group]
+    fit = round(sum(v*w for v,w in weighted) / sum(w for _,w in weighted), 1) if weighted else 0
+    baseline = current["readiness"]
+    return {"current": baseline, "projected": score, "delta": round(score-baseline, 1) if score is not None else None,
+            "coverage": fit, "remaining": remaining}
+
+
 @cached_skill_scan
 def insights(snapshot: dict, pack: dict | None = None, *, assumptions: dict | None = None,
              evidence_cache: dict | None = None) -> dict:
@@ -405,22 +464,6 @@ def insights(snapshot: dict, pack: dict | None = None, *, assumptions: dict | No
     rows = skill_rows(snapshot, required + [s for s in preferred if s not in required], assumptions, evidence_cache)
     required_rows = [r for r in rows if r["skill"] in required]
     preferred_rows = [r for r in rows if r["skill"] in preferred and r["skill"] not in required]
-
-    def coverage(items: list[dict]) -> float | None:
-        """Percentage of target skills mentioned anywhere in the résumé.
-
-        This is the number a keyword-based ATS reports, so it stays close to
-        the score students see in external checkers. Evidence quality is
-        reported separately as ``evidence_score``.
-        """
-        if not items:
-            return None
-        return round(100 * sum(1 for r in items if r["keyword"]) / len(items), 1)
-
-    def evidence_pct(items: list[dict]) -> float | None:
-        if not items:
-            return None
-        return round(100 * sum(r["exact"] for r in items) / len(items), 1)
 
     ats = ats_checks(
         {
@@ -447,21 +490,7 @@ def insights(snapshot: dict, pack: dict | None = None, *, assumptions: dict | No
     projects = project_evidence(snapshot, [row["skill"] for row in rows])
     project_score = project_relevance(projects, required)
     status = mandatory_status(required_rows, snapshot)
-    supported_keywords = (round(100 * sum(r["keyword"] and r["exact"] > 0 for r in required_rows)
-                                / len(required_rows), 1) if required_rows else None)
-    components = [
-        ("Mandatory evidence", required_evidence, 55), ("Preferred evidence", preferred_evidence, 15),
-        ("Supported required keywords", supported_keywords, 10), ("Relevant projects", project_score if required else None, 15),
-    ]
-    # Only components that apply are included. Normalised weight = original
-    # weight / sum of applicable weights, so an absent optional group cannot
-    # inflate or deflate the result. Missing required evidence stays at 0 and
-    # remains in the denominator.
-    weight_sum = sum(weight for _, value, weight in components if value is not None)
-    breakdown = [{"label": label, "score": value, "original_weight": weight,
-                  "weight": round(weight / weight_sum, 4)}
-                 for label, value, weight in components if rows and value is not None]
-    readiness = round(max(0.0, min(100.0, sum(item["score"] * item["original_weight"] for item in breakdown) / weight_sum)), 1) if breakdown else None
+    readiness, breakdown = readiness_result(required_rows, preferred_rows, project_score)
     unknown = sorted({row["skill"] for row in rows if row["identity"]["status"] == "provisional" and " or " not in row["skill"].lower()})
     alternatives = [row["skill"] for row in rows if " or " in row["skill"].lower()]
 

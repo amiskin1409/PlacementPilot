@@ -99,7 +99,7 @@ def test_provider_timeout_and_private_fallback(monkeypatch, caplog):
         raise httpx.ReadTimeout("synthetic private prompt")
 
     monkeypatch.setenv("LLM_BASE_URL", "https://synthetic.invalid")
-    monkeypatch.setattr(httpx, "post", timeout)
+    monkeypatch.setattr(httpx, "stream", timeout)
     assert llm.chat_json("test", "synthetic private prompt") is None
     assert "provider_fallback" in caplog.text
     assert "synthetic private prompt" not in caplog.text

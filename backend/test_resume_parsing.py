@@ -247,8 +247,8 @@ def test_ai_summary_is_only_a_suggestion_and_cannot_invent_skills(monkeypatch):
     assert evidence.summary_suggestion(sections) is None
 
     monkeypatch.setattr(llm, "chat_json",
-                        lambda *args, **kwargs: {"summary": "Python student who builds small tools."})
+                        lambda *args, **kwargs: {"edits": [0]})
     suggestion = evidence.summary_suggestion(sections)
     assert suggestion["requires_approval"] is True
     assert suggestion["label"].startswith("AI suggestion")
-    assert suggestion["text"].startswith("Python student")
+    assert suggestion["text"] == sections["projects"][0]

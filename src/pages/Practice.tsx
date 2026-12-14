@@ -1,6 +1,6 @@
 import QuestionLibrary from './QuestionLibrary'
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react'
-import type { Attempt, AttemptResult, AttemptSummary, Role, Question } from '../api'
+import type { Attempt, AttemptResult, AttemptSummary, PracticeAnalytics, PracticeGap, Role, Question, AssessmentCatalogue } from '../api'
 import { api, clock } from '../api'
 import { Bar, Confetti, Empty, ErrorNote, Loading, Panel, Ring, Tag } from '../components'
 
@@ -9,6 +9,7 @@ type Meta = {
   counts: Record<string, number>
   unseen?: Record<string, number>
   attempts: AttemptSummary[]
+  catalogue?: AssessmentCatalogue
 }
 
 const STORE = 'pp_attempt'
@@ -33,7 +34,7 @@ function questionBody(question: Question) {
   return <p>{question.question}</p>
 }
 
-export default function PracticePage({ roleId, onFinished, go }: { roleId: string; onFinished: () => void; go: (page: string) => void }) {
+export default function PracticePage({ roleId, onFinished, go, topic }: { topic:string; roleId: string; onFinished: () => void; go: (page: string) => void }) {
   const [view, setView] = useState<'Timed tests' | 'Coding practice' | 'Interview FAQs'>('Timed tests')
   const [meta, setMeta] = useState<Meta | null>(null)
   const [error, setError] = useState('')
@@ -42,6 +43,10 @@ export default function PracticePage({ roleId, onFinished, go }: { roleId: strin
   const [sections, setSections] = useState<string[]>(['aptitude', 'core', 'technical', 'debugging', 'coding'])
   const [perSection, setPerSection] = useState(5)
   const [duration, setDuration] = useState(20)
+  const [kind, setKind] = useState('')
+  const [difficulty, setDifficulty] = useState('')
+  const [topicFilter, setTopicFilter] = useState(topic)
+  const [analytics, setAnalytics] = useState<PracticeAnalytics | null>(null)
   const [active, setActive] = useState<Attempt | null>(null)
   const [answers, setAnswers] = useState<Record<string, number>>({})
   const [index, setIndex] = useState(0)
@@ -49,6 +54,7 @@ export default function PracticePage({ roleId, onFinished, go }: { roleId: strin
   const [result, setResult] = useState<AttemptResult | null>(null)
   const [reviewMode, setReviewMode] = useState(false)
   const answersRef = useRef<Record<string, number>>({})
+  const pendingSave = useRef<Promise<void>>(Promise.resolve())
   const submittedRef = useRef(false)
   const swipe = useRef<{ x: number; y: number } | null>(null)
 
@@ -56,8 +62,13 @@ export default function PracticePage({ roleId, onFinished, go }: { roleId: strin
     return api<Meta>(`practice/meta?role=${roleId}`).then(setMeta)
   }
 
+  function refreshAnalytics() {
+    return api<PracticeAnalytics>(`practice/analytics?role=${roleId}`).then(setAnalytics)
+  }
+
   useEffect(() => {
     refreshMeta().catch((err: Error) => setError(err.message))
+    refreshAnalytics().catch(() => undefined)
     const stored = localStorage.getItem(STORE)
     if (stored) {
       api<Attempt & { remaining?: number }>(`practice/attempts/${stored}`)
@@ -67,8 +78,7 @@ export default function PracticePage({ roleId, onFinished, go }: { roleId: strin
             localStorage.removeItem(STORE)
             localStorage.removeItem(STORE_ANSWERS)
           } else {
-            const saved = localStorage.getItem(STORE_ANSWERS)
-            if (saved) setAnswers(JSON.parse(saved) as Record<string, number>)
+            setAnswers(attempt.saved_answers ?? {})
             setActive(attempt)
             setRemaining(Math.max(0, attempt.deadline - Math.floor(Date.now() / 1000)))
           }
@@ -79,6 +89,10 @@ export default function PracticePage({ roleId, onFinished, go }: { roleId: strin
         })
     }
   }, [roleId])
+
+  useEffect(() => {
+    setTopicFilter(topic)
+  }, [topic])
 
   useEffect(() => {
     answersRef.current = answers
@@ -126,7 +140,7 @@ export default function PracticePage({ roleId, onFinished, go }: { roleId: strin
     if (dx > 0) setIndex((value) => Math.max(0, value - 1))
   }
 
-  async function start() {
+  async function start(topicOverride: string = topicFilter) {
     if (busy) return
     setBusy(true)
     setError('')
@@ -134,12 +148,20 @@ export default function PracticePage({ roleId, onFinished, go }: { roleId: strin
     setResult(null)
     setReviewMode(false)
     try {
-      const attempt = await api<Attempt>('practice/attempts', 'POST', {
+      const topics = topicOverride ? [topicOverride] : []
+      const payload: Record<string, unknown> = {
         role: roleId,
         sections,
         per_section: perSection,
         duration_min: duration,
-      })
+      }
+      if (kind) {
+        payload.kind = kind
+        payload.count = perSection
+      }
+      if (difficulty) payload.difficulty = difficulty
+      if (topics.length) payload.topics = topics
+      const attempt = await api<Attempt>('practice/attempts', 'POST', payload)
       submittedRef.current = false
       setActive(attempt)
       setAnswers({})
@@ -166,6 +188,7 @@ export default function PracticePage({ roleId, onFinished, go }: { roleId: strin
       localStorage.removeItem(STORE_ANSWERS)
       setNote(auto ? 'Time ended. Your answers were submitted automatically.' : 'Test submitted.')
       await refreshMeta()
+      refreshAnalytics().catch(() => undefined)
       onFinished()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not submit the test.')
@@ -187,7 +210,7 @@ export default function PracticePage({ roleId, onFinished, go }: { roleId: strin
         setResult(null)
         submittedRef.current = false
         if (localStorage.getItem(STORE) !== value.id) {
-          setAnswers({})
+          setAnswers(value.saved_answers ?? {})
           localStorage.removeItem(STORE_ANSWERS)
         }
         setActive(value)
@@ -203,9 +226,23 @@ export default function PracticePage({ roleId, onFinished, go }: { roleId: strin
   }
 
   function choose(questionId: string, option: number) {
-    const next = { ...answers, [questionId]: option }
+    if (!active || busy) return
+    const next = { ...answersRef.current, [questionId]: option }
+    answersRef.current = next
+    pendingSave.current = pendingSave.current.then(async () => {
+      await api(`practice/attempts/${active.id}/answers`, 'PUT', {answers: next})
+    }).catch(() => setError('The answer could not be saved. Check the connection and remaining time.'))
     setAnswers(next)
     localStorage.setItem(STORE_ANSWERS, JSON.stringify(next))
+  }
+
+  function practiceGap(gap: PracticeGap) {
+    setTopicFilter(gap.topics[0] || gap.skill)
+    setSections(gap.sections.length ? gap.sections : sections)
+    setKind('')
+    setDifficulty('')
+    setError('')
+    setNote(`Ready to practise ${gap.skill}. Choose how many questions you want, then start.`)
   }
 
   const current = active?.questions[index]
@@ -222,6 +259,7 @@ export default function PracticePage({ roleId, onFinished, go }: { roleId: strin
             <p className="eyebrow">RESULT · {result.role}</p>
             <h1>{result.percent}% in {clock(result.duration_used)}</h1>
             <p className="lede">{result.correct} correct · {result.wrong} wrong · {result.unanswered} unanswered</p>
+            {result.note && <p className="fine-print">{result.note}</p>}
           </div>
           <div className="button-row">
             <button onClick={() => go('Interview')}>Continue to interview prep →</button>
@@ -230,7 +268,7 @@ export default function PracticePage({ roleId, onFinished, go }: { roleId: strin
           </div>
         </header>
 
-        {result.late && <p className="status warn">Submitted after the deadline. In a real assessment this attempt could be void.</p>}
+        {result.late && <p className="status warn">Time expired. Your score uses answers saved before the deadline.</p>}
 
         <Panel className="result-hero">
           {result.percent >= 60 && <Confetti />}
@@ -392,14 +430,38 @@ export default function PracticePage({ roleId, onFinished, go }: { roleId: strin
       <div className="grid-2">
         <Panel title="Configure your test" eyebrow="NEW ATTEMPT">
           <div className="form-grid">
-            <label><span>Questions per section</span>
+            <label><span>Assessment type</span>
+              <select value={kind} onChange={(event) => setKind(event.target.value)}>
+                <option value="">Pick sections manually</option>
+                {(meta.catalogue?.kinds ?? []).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </label>
+            <label><span>Difficulty</span>
+              <select value={difficulty} onChange={(event) => setDifficulty(event.target.value)}>
+                <option value="">Mixed difficulty</option>
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+            </label>
+            <label><span>Topic</span>
+              <select value={topicFilter} onChange={(event) => setTopicFilter(event.target.value)}>
+                <option value="">All topics</option>
+                {Object.entries(meta.catalogue?.categories ?? {}).map(([category, rows]) => (
+                  <optgroup key={category} label={category}>
+                    {rows.map((row) => <option key={row.topic} value={row.topic}>{row.topic} · {row.count}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            <label><span>Questions</span>
               <input type="number" min={1} max={20} value={perSection} onChange={(event) => setPerSection(Number(event.target.value))} />
             </label>
             <label><span>Duration (minutes)</span>
               <input type="number" min={5} max={120} value={duration} onChange={(event) => setDuration(Number(event.target.value))} />
             </label>
           </div>
-          <div className="section-picker">
+          {!kind && <div className="section-picker">
             {meta.sections.map((section) => {
               const available = meta.counts[section] ?? 0
               const unseen = meta.unseen?.[section] ?? available
@@ -416,9 +478,17 @@ export default function PracticePage({ roleId, onFinished, go }: { roleId: strin
                 </label>
               )
             })}
+          </div>}
+          <div className="button-row">
+            <button disabled={busy || (!kind && !sections.length) || !Number.isInteger(perSection) || perSection < 1 || perSection > 20 || !Number.isInteger(duration) || duration < 5 || duration > 120} onClick={() => void start()}>Start timed test</button>
+            {topicFilter && <button className="quiet" onClick={() => { setTopicFilter(''); setNote('') }}>Clear topic</button>}
           </div>
-          <button disabled={busy || !sections.length || !Number.isInteger(perSection) || perSection < 1 || perSection > 20 || !Number.isInteger(duration) || duration < 5 || duration > 120} onClick={() => void start()}>Start timed test</button>
-          <p className="fine-print">Selected: {sections.length} section(s) × {perSection} questions ≈ {sections.reduce((total, section) => total + Math.min(perSection, meta.counts[section] ?? 0), 0)} questions.</p>
+          <p className="fine-print">
+            {kind
+              ? `${meta.catalogue?.kinds.find((item) => item.id === kind)?.label ?? kind} · ${perSection} questions.`
+              : `Selected: ${sections.length} section(s) × ${perSection} questions ≈ ${sections.reduce((total, section) => total + Math.min(perSection, meta.counts[section] ?? 0), 0)} questions.`}
+            {' '}No negative marking; the timer is enforced by the server.
+          </p>
         </Panel>
 
         <Panel title="Your history" eyebrow="LAST ATTEMPTS">
@@ -436,6 +506,61 @@ export default function PracticePage({ roleId, onFinished, go }: { roleId: strin
           )}
         </Panel>
       </div>
+
+      <Panel
+        title="Results dashboard"
+        eyebrow="TOPIC ACCURACY · SKILL GAPS"
+        actions={<button className="quiet" disabled={busy} onClick={() => void refreshAnalytics()}>Refresh</button>}
+      >
+        {!analytics ? <Loading label="Loading analytics…" /> : (
+          <>
+            <div className="tag-row">
+              <Tag tone="info">{analytics.submitted} submitted</Tag>
+              <Tag>Average {analytics.average}%</Tag>
+              <Tag>{analytics.active} in progress</Tag>
+            </div>
+            <p className="fine-print">{analytics.note}</p>
+            {analytics.improvements.length > 0 && (
+              <div className="stack-sm">
+                {analytics.improvements.slice(0, 3).map((row) => (
+                  <p key={row.group} className="fine-print">
+                    {row.group.replace('|', ' · ')}: {row.previous}% → {row.latest}% ({row.delta >= 0 ? '+' : ''}{row.delta})
+                  </p>
+                ))}
+              </div>
+            )}
+            {analytics.weak_topics.length > 0 ? (
+              <div className="grid-2">
+                {analytics.weak_topics.map((row) => (
+                  <article className="topic" key={row.topic}>
+                    <div><strong>{row.topic}</strong><span>{row.correct}/{row.total}</span></div>
+                    <Bar value={row.percent} />
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="muted">Submit an assessment to see topic accuracy. A weak topic below 60% appears here.</p>
+            )}
+          </>
+        )}
+        {analytics?.gaps && analytics.gaps.length > 0 && (
+          <>
+            <h3>Skill-gap practice</h3>
+            <p className="fine-print">These topics are linked to requirements documented as gaps in your reviewed résumé. Practising does not add résumé evidence.</p>
+            <div className="stack-sm">
+              {analytics.gaps.map((gap) => (
+                <div className="list-row" key={gap.skill}>
+                  <span>
+                    <strong>{gap.skill}</strong>
+                    <small>{gap.priority} · {gap.topics.slice(0, 3).join(', ')} · {gap.available} questions</small>
+                  </span>
+                  <button className="quiet" disabled={busy} onClick={() => practiceGap(gap)}>Practise</button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </Panel>
 
       {sections.includes('coding') && (
         <Panel title="Run your code on an external judge" eyebrow="CODING ROUND">

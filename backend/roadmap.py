@@ -27,108 +27,109 @@ def fallback_resources(skill: str) -> list[dict]:
     ]
 
 
-def _weeks_until(target_date: str | None) -> int | None:
-    if not target_date:
-        return None
-    try:
-        end = dt.date.fromisoformat(target_date)
-    except ValueError:
-        return None
-    days = (end - dt.date.today()).days
-    return max(1, math.ceil(days / 7)) if days >= 0 else 0
-
-
-def _project_for(skill, pack, gaps, projects):
-    ideas = (pack or {}).get("projectIdeas", [])
-    candidates = [idea for idea in ideas if skill in idea["skills"]]
-    idea = max(candidates, key=lambda item: len(gaps.intersection(item["skills"])), default=None)
-    stack = idea["skills"] if idea else [skill]
-    addressed = [term for term in stack if term in gaps]
-    # Prefer extending a real project when it already proves part of the proposed stack.
-    overlap = [(len({edge["skill"] for edge in project["evidence"]
-                     if edge["kind"] == "demonstrated" and edge["skill"] in stack}), project["title"])
-               for project in projects if project["title"] != "Untitled project"]
-    count, existing = max(overlap, default=(0, ""))
-    title = f"Extend {existing} with {skill}" if count else (idea["title"] if idea else f"Build a feature with {skill}")
-    brief = idea["brief"] if idea else f"Demonstrate how {skill} solves one reproducible user task."
-    focus = ", ".join(addressed)
-    return {"title": title, "brief": brief, "target_skills": addressed, "stack": stack,
-            "role": (pack or {}).get("name", "Reviewed target"),
-            "scope": "Extend existing work" if count else "Build a portfolio project",
-            "milestones": [f"Define the input, output and success condition for {title}.",
-                           f"Diagram where {focus} fits and implement one complete workflow.",
-                           "Test a representative example and a failure case. Record the observed results."],
-            "delivery": "Provide a reproducible local demo, setup commands and a README with the design and measured results.",
-            "checkpoint": f"Show a reviewer where {focus} is used and reproduce the result from a clean checkout.",
-            "interview": f"What alternatives did you consider for {skill}, and what evidence supports your choice?"}
-
-
 def estimated_hours(items):
     return min(20, max(3, sum(item.get("hours", 4) for item in items)))
 
 
-def generate(insight: dict, role_id: str, hours_per_week: int = 8, target_date: str | None = None) -> dict:
-    hours_per_week = max(2, min(40, int(hours_per_week)))
-    pack = role_pack(role_id)
-    required = set(insight.get("required", []))
-    gaps = list(insight.get("gaps", []))
-    priority_order = {skill: index for index, skill in enumerate(insight.get("required", []) + insight.get("preferred", []))}
-    gaps.sort(key=lambda gap: (0 if gap["skill"] in required else 1, priority_order.get(gap["skill"], 99)))
+def study_resources(skill, prerequisites):
+    items = resources().get(skill, [])[:2]
+    if not items:
+        items = [{"title": "Use the practical assignment below", "platform": "PlacementPilot",
+                  "url": "", "type": "local exercise", "hours": None}]
+    return [{**r, "skills": [skill], "level": "focused practice", "prerequisites": prerequisites,
+             "access": "Included offline" if not r["url"] else "Access unverified", "verified_on": None}
+            for r in items]
 
-    steps, total = [], 0
-    target_gaps = {gap["skill"] for gap in gaps}
-    for index, gap in enumerate(gaps):
-        skill = gap["skill"]
-        items = resources().get(skill) or fallback_resources(skill)
-        hours = estimated_hours(items)
-        total += hours
-        steps.append(
-            {
-                "id": f"step-{index + 1}",
-                "skill": skill,
-                "category": gap.get("category", "other"),
-                "priority": "required" if skill in required else "preferred",
-                "reason": (gap.get("coaching") or {}).get("detail") or (
-                    "Required by the target role but not yet proven."
-                    if skill in required
-                    else "Preferred by the role and worth strengthening."
-                ),
-                "estimated_hours": hours,
-                "week": max(1, math.ceil(total / hours_per_week)),
-                "resources": items,
-                "project": _project_for(skill, pack, target_gaps, insight.get("project_evidence", [])),
-                "checkpoint": f"Ship the mini project, then add one truthful bullet proving {skill}.",
-                "status": "todo",
-            }
-        )
 
-    weeks = max([step["week"] for step in steps], default=0)
-    available = _weeks_until(target_date)
-    on_track = True if available is None else weeks <= available
-    advice = []
-    if steps and available is not None and not on_track:
-        advice.append(
-            f"This plan needs about {weeks} weeks but only {available} remain. "
-            f"Increase study time to roughly {math.ceil(total / max(available, 1))} hours/week or cut preferred-skill steps."
-        )
-    if not steps:
-        advice.append("No skill gaps found for this role. Move to timed tests and live interview practice.")
-    if pack and pack.get("interviewTopics"):
-        advice.append("Interview topics to revise: " + ", ".join(pack["interviewTopics"]) + ".")
+def timetable(steps, today, daily_hours):
+    from fractions import Fraction
+    capacity = Fraction(str(daily_hours))
+    elapsed = Fraction()
+    timeline = []
+    for step in steps:
+        if step["status"] in ("done", "skipped") or not capacity:
+            continue
+        remaining = Fraction(str(step["estimated_hours"]))
+        while remaining:
+            day = int(elapsed // capacity)
+            hours = min(remaining, capacity * (day + 1) - elapsed)
+            timeline.append({"date": (today + dt.timedelta(days=day)).isoformat(),
+                             "activity": step["id"], "skill": step["skill"], "hours": float(hours)})
+            elapsed += hours
+            remaining -= hours
+    return timeline
 
-    return {
-        "role": role_id,
-        "role_name": pack["name"] if pack else role_id,
-        "hours_per_week": hours_per_week,
-        "target_date": target_date,
-        "total_hours": total,
-        "weeks": weeks,
-        "available_weeks": available,
-        "on_track": on_track,
-        "steps": steps,
-        "summary": f"{len(steps)} steps · {total} hours · about {weeks} week(s) at {hours_per_week} h/week.",
-        "advice": advice,
-    }
+
+def generate(snapshot, role_id, prefs, strategy, revision, previous=None, practice=None, mistakes=(), group_foundations=False):
+    from . import preparation
+    from .catalog import skill_identity
+    result = preparation.prepare(snapshot, prefs, practice)
+    bundle = next(b for b in result["plans"] if strategy in b["strategies"])
+    previous = previous or {}
+    old = {s["id"]: s for s in previous.get("steps", []) if previous.get("analysis_revision") == revision}
+    steps = [s.copy() for s in old.values() if s["status"] in ("done", "skipped")]
+    retained = {s["id"] for s in steps}
+    rows = {r["skill"]: r for r in result["tasks"]}
+    blocked = set()
+    deferred = list(bundle["deferred"])
+    for name, hours in bundle["schedule"].items():
+        row = rows.get(name, {})
+        option = row.get("option", name)
+        identifier = "activity:" + skill_identity(name)["id"] + ":" + skill_identity(option)["id"]
+        deps = row.get("requires", []) + row.get("foundations", [])
+        if identifier in retained:
+            if old[identifier]["status"] == "skipped":
+                blocked.add(name)
+            continue
+        if blocked.intersection(deps):
+            blocked.add(name)
+            deferred.append(name)
+            continue
+        extension = row.get("extension", {})
+        exercise = row.get("verification", f"Build and test a small example of {name}.")
+        project = {"title": extension.get("project") or f"{option} practice exercise", "brief": exercise,
+                   "delivery": extension.get("deliverable", "A runnable example and its test output."),
+                   "target_skills": [option], "milestones": [exercise, "Reproduce the result and explain one edge case."],
+                   "checkpoint": "Review the artifact against the exercise inputs and expected output."}
+        prior = old.get(identifier, {})
+        step = {"id": identifier, "skill": name, "option":option, "category": row.get("category","Foundation"),
+                "priority":"preferred" if row and not row["mandatory"] else "required",
+                "reason":row.get("action","Complete this foundation before its dependent exercise."),
+                "state":row.get("state","Planning prerequisite"), "estimated_hours":hours, "week":1,
+                "dependencies":deps, "resources":study_resources(option,deps), "project":project,
+                "checkpoint":project["checkpoint"], "topics":row.get("practice_topics",[]),
+                "verified_answers":row.get("practice_answers",{}), "status":prior.get("status","todo"),
+                "difficulty":prior.get("difficulty","normal"), "spent":prior.get("spent",0)}
+        steps.append(step)
+    if group_foundations:
+        # Older callers expect one progress item per target requirement.
+        for foundation in [s for s in steps if s["state"] == "Planning prerequisite"]:
+            parent = next((s for s in steps if foundation["skill"] in s["dependencies"]), None)
+            if parent:
+                parent["estimated_hours"] += foundation["estimated_hours"]
+                parent["project"]["milestones"].insert(0, foundation["project"]["brief"])
+                steps.remove(foundation)
+    remaining = sum(s["estimated_hours"] for s in steps if s["status"] not in ("done","skipped"))
+    for step in list(steps):
+        revision_id = "review:" + step["id"]
+        if (step["difficulty"] == "hard" or step.get("option") in mistakes) and remaining + 0.5 <= result["budget"] and (
+                not step["id"].startswith("review:") and revision_id not in retained and step["status"] != "skipped"):
+            steps.append({**step, "id":revision_id, "category":"Revision", "dependencies":[step["skill"]],
+                          "reason":"Revisit a difficult or incorrectly answered topic and explain the correction.",
+                          "estimated_hours":0.5, "spent":0, "status":"todo","difficulty":"normal"})
+            remaining += 0.5
+    today = dt.datetime.now(dt.timezone(dt.timedelta(minutes=prefs.utc_offset))).date()
+    from fractions import Fraction
+    daily = Fraction(str(prefs.hours)) / (7 if prefs.period == "week" else 1)
+    timeline = timetable(steps,today,daily)
+    return {"format":2,"analysis_revision":revision,"role":role_id,"role_name":snapshot.get("title") or role_id,
+            "preferences":prefs.model_dump(mode="json"),"strategy":strategy,"start":today.isoformat(),
+            "hours_per_week":float(daily*7),"target_date":prefs.deadline.isoformat() if prefs.deadline else None,
+            "total_hours":remaining,"budget":result["budget"],"available_weeks":math.ceil(prefs.days/7),
+            "weeks":math.ceil(((dt.date.fromisoformat(timeline[-1]["date"])-today).days+1)/7) if timeline else 0,
+            "on_track":remaining<=result["budget"],"steps":steps,"timeline":timeline,"deferred":deferred,
+            "actual":result["current"],"projected":bundle["projected"],"advice":[],
+            "summary":f"{len(bundle['selected'])} target activities selected"}
 
 
 def progress(plan: dict) -> dict:

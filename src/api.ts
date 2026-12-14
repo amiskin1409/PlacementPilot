@@ -65,7 +65,16 @@ export type Report = {
   preferred_score: number | null
 }
 
-export type Proposal = { key: string; label: string; before: string; after: string }
+export type Proposal = {
+  key: string
+  label: string
+  before: string
+  after: string
+  reason?: string
+  evidence?: string
+  kind?: string
+  section?: string
+}
 
 export type Analysis = {
   profile_changed?: boolean
@@ -79,6 +88,7 @@ export type Analysis = {
   notice: string
   approved: string[]
   report: Report
+  project_blocks: {title:string; lines:string[]}[]
   tailored: Fields
   reference?: { name: string; fit: number | null; ats: number | null; notes: string }
   proposals: Proposal[]
@@ -214,6 +224,45 @@ export type RewrittenResume = {
   other?: string[]
   to_learn: string[]
 }
+export type TailoringMove = {
+  title: string
+  from: number
+  to: number
+  score: number
+  skills: string[]
+  evidence: string[]
+  reason: string
+}
+export type Tailoring = {
+  projects: {
+    original: string[]
+    proposed: string[]
+    moves: TailoringMove[]
+    changed: boolean
+    scores: Record<string, number>
+  }
+  skills: {
+    original: string[]
+    lines: string[]
+    removed: string[]
+    normalised: { before: string; after: string }[]
+  }
+  duplicates: Record<string, string[]>
+  excluded: { skill: string; reason: string }[]
+  ats: {
+    before: { score: number | null; format_score: number | null; keyword_score: number | null }
+    after: { score: number | null; format_score: number | null; keyword_score: number | null }
+    changed: boolean
+    explanation: string
+  }
+  readiness: {
+    before: number | null
+    after: number | null
+    unchanged: boolean
+    explanation: string
+  }
+  preserved: Record<string, string[]>
+}
 export type Review = {
   provider: 'rules' | 'llm'
   role: string
@@ -223,6 +272,7 @@ export type Review = {
   minus: ReviewMinus[]
   changes: ReviewChange[]
   rewritten: RewrittenResume
+  tailoring: Tailoring
   notes: string[]
 }
 
@@ -239,10 +289,15 @@ export type RoadmapStep = {
   resources: Resource[]
   project: { title: string; brief: string; target_skills?: string[]; stack?: string[]; role?: string; scope?: string; milestones?: string[]; delivery?: string; checkpoint?: string; interview?: string }
   checkpoint: string
-  status: 'todo' | 'doing' | 'done'
+  state?:string; dependencies?:string[]; difficulty?:string; spent?:number; topics?:string[]; verified_answers?:Record<string,number>
+  status: 'todo' | 'doing' | 'done' | 'skipped'
 }
 
 export type Plan = {
+  format?:number; analysis_revision?:number; strategy?:string; start?:string; actual?:number; projected?:number;
+  deferred?:string[]; timeline?:{date:string;skill:string;activity:string;hours:number}[];
+  preferences?:{days:number;hours:number;period:string;include_optional:boolean;[key:string]:unknown};
+
   id: string
   analysis: string
   revision: number
@@ -265,6 +320,10 @@ export type Question = {
   id: string
   section: string
   topic: string
+  category?: string
+  skill?: string
+  type?: string
+  estimated_time?: number
   difficulty: string
   question: string
   options: string[]
@@ -272,8 +331,10 @@ export type Question = {
 }
 
 export type Attempt = {
+  saved_answers?: Record<string,number>
   id: string
   role: string
+  kind?: string
   sections: string[]
   questions: Question[]
   total: number
@@ -288,6 +349,7 @@ export type Attempt = {
 export type AttemptSummary = {
   id: string
   role: string
+  kind?: string
   sections: string[]
   score: number | null
   total: number
@@ -302,6 +364,7 @@ export type TopicStats = { correct: number; total: number; percent: number }
 export type AttemptResult = {
   id: string
   role: string
+  kind?: string
   sections: string[]
   score: number
   total: number
@@ -309,6 +372,7 @@ export type AttemptResult = {
   correct: number
   wrong: number
   unanswered: number
+  negative_marking?: boolean
   per_section: Record<string, TopicStats>
   per_topic: Record<string, TopicStats>
   review: (Question & { chosen: number | null; correct: number; is_correct: boolean; explanation: string })[]
@@ -317,40 +381,136 @@ export type AttemptResult = {
   submitted: number
   duration_used: number
   status: string
+  note?: string
+}
+
+export type AssessmentKind = {
+  id: string
+  label: string
+  sections: string[]
+  categories: string[]
+}
+
+export type CatalogueTopic = {
+  topic: string
+  category: string
+  skill: string
+  count: number
+  sections: string[]
+  difficulties: Record<string, number>
+}
+
+export type AssessmentCatalogue = {
+  total: number
+  sections: Record<string, number>
+  difficulties: Record<string, number>
+  categories: Record<string, CatalogueTopic[]>
+  topics: CatalogueTopic[]
+  kinds: AssessmentKind[]
+}
+
+export type PracticeGap = {
+  skill: string
+  state?: string
+  priority: 'required' | 'preferred'
+  topics: string[]
+  sections: string[]
+  available: number
+  count: number
+  reason: string
+}
+
+export type PracticeAnalytics = {
+  attempts: number
+  submitted: number
+  active: number
+  average: number
+  recent: AttemptSummary[]
+  topics: (TopicStats & { topic: string; attempts: number })[]
+  weak_topics: (TopicStats & { topic: string; attempts: number })[]
+  improvements: { group: string; previous: number; latest: number; delta: number }[]
+  next: { topic: string; section: string; category: string; available: number } | null
+  note: string
+  role: string
+  diagnostics?: { visible_questions: number; sections: Record<string, number>; difficulties: Record<string, number>; kinds: AssessmentKind[] }
+  gaps: PracticeGap[]
 }
 
 export type JobMatch = {
+  score: number
   fit: number
+  required_alignment: number | null
+  preferred_alignment: number | null
+  readiness: number | null
+  career_relevance: number | null
+  components: Record<string, number | null>
+  weights: Record<string, number>
   matched: string[]
   partial: string[]
   missing: string[]
-  rows: InsightRow[]
+  missing_required: string[]
+  partial_required: string[]
+  missing_preferred: string[]
+  eligibility: {
+    status: 'unknown' | 'check' | 'fails' | string
+    reasons: string[]
+    conditions: { condition: string; status: string; reason: string }[]
+  }
+  location_match: 'match' | 'mismatch' | 'unknown'
+  employment_match: 'match' | 'mismatch' | 'unknown'
   reasons: string[]
 }
 
 export type Job = {
   id: string
+  external_id?: string
+  provider?: string
   company: string
+  title?: string
   role: string
   role_id: string
   location: string
+  employment_type?: string
+  employment_label?: string
+  work_mode?: string
   mode: string
   experience: string
+  education?: string
+  required_skills?: string[]
+  preferred_skills?: string[]
   salary: string
   posted: string
+  deadline?: string | null
+  deadline_bucket?: string | null
   skills: string[]
   description: string
   apply_url: string
   source: string
+  retrieved?: string
+  verification?: 'synthetic' | 'user-imported' | 'provider'
+  status?: string
+  synthetic?: boolean
   saved: boolean
   live?: boolean
   match: JobMatch
+}
+
+export type JobPreferences = {
+  locations: string[]
+  work_modes: string[]
+  employment_types: string[]
+  preferred_role_id: string
+  include_remote: boolean
+  notes?: string
 }
 
 export type JobFilters = {
   roles: [string, string][]
   locations: string[]
   modes: string[]
+  work_modes?: string[]
+  employment_types?: string[]
+  sources?: string[]
   experience: string[]
 }
 
@@ -358,12 +518,23 @@ export type LiveStatus = { enabled: boolean; provider: string | null; ttl_hours:
 export type JobsResponse = {
   total: number
   live_count: number
+  synthetic_count?: number
+  imported_count?: number
   jobs: Job[]
   filters: JobFilters
   live: LiveStatus
+  preferences?: JobPreferences
+  duplicates?: { id: string; kept: string; reason: string }[]
 }
 
+export type ApprovedExport = { id: string; analysis: string; revision: number; title: string; template: string; created: number }
+
 export type Application = {
+  deadline: string | null
+  interview_date: string | null
+  assessment_date: string | null
+  export_id: string | null
+  history: {status: string; created: number}[]
   id: string
   student?: string
   job: string
@@ -392,6 +563,16 @@ export type InterviewSession = {
   created: number
 }
 
+export type InterviewPrepQuestion = {
+  kind: 'behavioural' | 'role' | 'resume' | 'gap'
+  skill: string
+  project?: string
+  question: string
+  guidance?: string
+  reference: Record<string, string[]>
+  followup: string
+}
+
 export type Interview = {
   role: string
   role_name: string
@@ -399,6 +580,11 @@ export type Interview = {
   platform_note: string
   checklist: string[]
   prep_questions: string[]
+  behavioural: InterviewPrepQuestion[]
+  role_specific: InterviewPrepQuestion[]
+  resume_based: InterviewPrepQuestion[]
+  questions: InterviewPrepQuestion[]
+  ai: { enabled: boolean; used: boolean; note: string }
   topics: string[]
   gaps: string[]
   sessions: InterviewSession[]
@@ -424,8 +610,8 @@ export type Dashboard = {
     recent: { percent: number; started: number }[]
   }
   roadmap: { analysis: string | null; progress: { done: number; total: number; percent: number }; summary: string | null; role_name: string | null }
-  applications: { counts: Record<string, number>; total: number }
-  interview: { planned: number; completed: number; cancelled: number }
+  applications: { counts: Record<string, number>; total: number; upcoming_7d:number; overdue:number; upcoming:{id:string; field?:string; days:number; company:string; role:string; next_step:string; next_date:string}[] }
+  interview: { planned: number; completed: number; cancelled: number; upcoming?: { id?: string; local_time?: string; role: string; role_name: string; scheduled: string; interviewer: string; days: number }[] }
   jobs: Job[]
   next_actions: string[]
 }

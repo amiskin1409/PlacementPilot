@@ -10,26 +10,23 @@ import time
 import uuid
 import zipfile
 from typing import Literal
-from xml.sax.saxutils import escape
 
 from docx import Document
 from docx.table import Table
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.lib.pagesizes import A4
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 from sqlalchemy.exc import IntegrityError
 
 from starlette.concurrency import run_in_threadpool
 
 from .requirements_parser import normalize_target
+from .body_limit import APIBodyLimit
 from .documents import page_text, reviewed_pdf_pages
 from .ocr import OcrUnavailable, recognize_pages
 from .db import engine
 from .deps import owned_analysis, digest, password_hash, query, student
-from . import evidence as ev
+from . import evidence as ev, llm
 from .routes import ai as ai_routes
 from .routes import catalog as catalog_routes
 from .routes import dashboard as dashboard_routes
@@ -41,6 +38,7 @@ from .routes import review as review_routes
 from .routes import roadmap as roadmap_routes
 
 app = FastAPI(title="PlacementPilot")
+app.add_middleware(APIBodyLimit)
 
 
 @app.middleware("http")
@@ -49,7 +47,11 @@ async def protect(request: Request, call_next):
         return Response(status_code=403)
     trace_id = uuid.uuid4().hex
     started = time.perf_counter()
-    response = await call_next(request)
+    context = llm.request_session.set(digest(request.cookies.get("pp_session", "")))
+    try:
+        response = await call_next(request)
+    finally:
+        llm.request_session.reset(context)
     route = request.scope.get("route")
     logging.getLogger("placementpilot.requests").info(
         "request_complete", extra={"request_id": trace_id, "route": getattr(route, "path", "static"),
@@ -126,7 +128,8 @@ def delete_account(body: AccountDeletion, response: Response, u=Depends(student)
     salt, stored = u["password"].split(".")
     if not secrets.compare_digest(stored, password_hash(body.password, bytes.fromhex(salt))):
         raise HTTPException(403, "Enter your current password to delete the account.")
-    tables = ("interview_focus", "analysis_reviews", "roadmaps", "attempts", "saved_jobs", "applications",
+    tables = ("application_events", "preparation_tasks", "preparation_preferences", "job_preferences",
+              "opportunities", "approved_exports", "interview_focus", "analysis_reviews", "roadmaps", "attempts", "saved_jobs", "applications",
               "interview_sessions", "analyses", "sessions")
     with engine.begin() as db:
         for table in tables:
@@ -299,7 +302,11 @@ def profile_version(profile):
 
 
 def present(id, s, revision):
-    return dict(id=id, revision=revision, **s, report=ev.report(s), proposals=ev.proposals(s), tailored=ev.version(s))
+    report_data = ev.report(s)
+    proposals = ev.proposals(s, report_data=report_data)
+    tailored = ev.version(s, items=proposals)
+    return dict(id=id, revision=revision, **s, report=report_data, proposals=proposals,
+                tailored=tailored, project_blocks=ev.project_blocks(tailored.get("projects", [])))
 
 
 @app.post("/api/analyses")
@@ -379,6 +386,8 @@ def change(id: str, body: Change, u=Depends(student)):
                 raise HTTPException(422, "Add the missing detail before saving.")
             added = [line.strip() for line in text.splitlines() if line.strip()]
             existing = s.setdefault("sections", {}).setdefault(section, [])
+            if section == "projects":
+                s["approved"] = [key for key in s["approved"] if not key.startswith("bullet:")]
             old = body.old.strip()
             index = next((i for i, line in enumerate(existing) if line.strip() == old), None) if old else None
             if index is None:
@@ -411,27 +420,14 @@ def change(id: str, body: Change, u=Depends(student)):
 def pdf(id: str, u=Depends(student)):
     with engine.connect() as db:
         s, _ = owned_analysis(db, id, u["id"])
-    stream = io.BytesIO()
-    styles = getSampleStyleSheet()
-    flow = []
-    sections = ev.version(s)
-    if ev.has_coaching_placeholder(sections):
-        raise HTTPException(422, "Replace the unfinished coaching placeholder before exporting.")
-    for section, lines in sections.items():
-        if not lines:
-            continue
-        if section not in {"header", "summary"}:
-            flow.append(Paragraph(section.title(), styles["Heading2"]))
-        for line in lines:
-            flow.extend([Paragraph(escape(line), styles["BodyText"]), Spacer(1, 3)])
-    SimpleDocTemplate(stream, pagesize=A4, title=s["title"]).build(flow)
-    return Response(stream.getvalue(), media_type="application/pdf",
+    content = review_routes.checked_pdf(ev.version(s), s["title"], "standard")
+    return Response(content, media_type="application/pdf",
                     headers={"Content-Disposition": 'attachment; filename="tailored-resume.pdf"'})
 
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "app": "PlacementPilot", "review_format": review_routes.REVIEW_FORMAT_VERSION}
+    return {"ok": True, "app": "PlacementPilot", "tailoring_export_version": 1, "jobs_version": 1, "assessment_version": 1, "tracker_version": 2, "ai_version": 2, "roadmap_version": 2, "preparation_version": 1, "review_format": review_routes.REVIEW_FORMAT_VERSION}
 
 
 for module in (

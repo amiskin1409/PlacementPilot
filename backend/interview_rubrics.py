@@ -1,4 +1,6 @@
 """Interview prompts with explicit reference concepts for local feedback."""
+import re
+
 RUBRICS = [
     ("Retrieval-Augmented Generation", "How would you check whether a retrieval assistant cites the right passage?",
      {"labelled queries": ["label", "ground truth"], "retrieval measure": ["recall", "precision", "ranking"],
@@ -23,13 +25,23 @@ RUBRICS = [
 
 def for_role(pack):
     skills = set(pack["required"] + pack["preferred"])
+    if skills.intersection({"Model Training", "Model Evaluation"}):
+        skills.add("Machine Learning")
     return [rubric for rubric in RUBRICS if rubric[0] in skills]
 
 
 def feedback(question, answer, pack):
     for skill, prompt, concepts, followup in for_role(pack):
         if prompt == question:
-            present = [concept for concept, terms in concepts.items() if any(t in answer.casefold() for t in terms)]
+            clauses = re.split(r"[.;!?]|\bbut\b", answer.casefold())
+            def discusses(term):
+                for clause in clauses:
+                    for hit in re.finditer(r"\b" + re.escape(term), clause):
+                        before = clause[:hit.start()]
+                        if not re.search(r"\b(?:no|not|never|without|avoid)\b(?:\W+\w+){0,3}\W*$", before):
+                            return True
+                return False
+            present = [concept for concept, terms in concepts.items() if any(discusses(t) for t in terms)]
             return {"skill": skill, "mentioned": present, "review": [c for c in concepts if c not in present],
                     "followup": followup}
     return None

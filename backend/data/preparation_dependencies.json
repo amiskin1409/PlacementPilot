@@ -1,0 +1,441 @@
+{
+  "version": 1,
+  "skills": {
+    "spring-boot": {
+      "strict": [
+        [
+          "java"
+        ]
+      ],
+      "recommended": [
+        [
+          "oop"
+        ],
+        [
+          "rest-apis"
+        ]
+      ],
+      "helpful": [
+        [
+          "maven"
+        ],
+        [
+          "junit"
+        ]
+      ]
+    },
+    "hibernate": {
+      "strict": [
+        [
+          "java"
+        ]
+      ],
+      "recommended": [
+        [
+          "sql"
+        ]
+      ],
+      "helpful": [
+        [
+          "spring-boot"
+        ],
+        [
+          "jpa"
+        ]
+      ]
+    },
+    "junit": {
+      "strict": [
+        [
+          "java"
+        ]
+      ],
+      "recommended": [
+        [
+          "unit-testing"
+        ]
+      ],
+      "helpful": [
+        [
+          "spring-boot"
+        ]
+      ]
+    },
+    "maven": {
+      "recommended": [
+        [
+          "java"
+        ]
+      ],
+      "helpful": [
+        [
+          "spring-boot"
+        ]
+      ]
+    },
+    "query-optimization": {
+      "strict": [
+        [
+          "sql"
+        ]
+      ],
+      "recommended": [
+        [
+          "indexing"
+        ],
+        [
+          "database-design"
+        ]
+      ],
+      "helpful": [
+        [
+          "postgresql"
+        ],
+        [
+          "mysql"
+        ]
+      ]
+    },
+    "database-design": {
+      "recommended": [
+        [
+          "dbms"
+        ]
+      ],
+      "helpful": [
+        [
+          "postgresql"
+        ],
+        [
+          "mysql"
+        ],
+        [
+          "sqlite"
+        ]
+      ]
+    },
+    "sql": {
+      "helpful": [
+        [
+          "postgresql"
+        ],
+        [
+          "mysql"
+        ],
+        [
+          "sqlite"
+        ],
+        [
+          "query-optimization"
+        ]
+      ]
+    },
+    "kubernetes": {
+      "strict": [
+        [
+          "docker"
+        ]
+      ],
+      "recommended": [
+        [
+          "linux"
+        ]
+      ],
+      "helpful": [
+        [
+          "ci-cd"
+        ]
+      ]
+    },
+    "docker": {
+      "recommended": [
+        [
+          "linux"
+        ]
+      ],
+      "helpful": [
+        [
+          "spring-boot"
+        ],
+        [
+          "fastapi"
+        ],
+        [
+          "flask"
+        ],
+        [
+          "node-js"
+        ],
+        [
+          "django"
+        ],
+        [
+          "model-serving"
+        ]
+      ]
+    },
+    "ci-cd": {
+      "strict": [
+        [
+          "git"
+        ]
+      ],
+      "recommended": [
+        [
+          "testing"
+        ]
+      ],
+      "helpful": [
+        [
+          "docker"
+        ],
+        [
+          "spring-boot"
+        ],
+        [
+          "fastapi"
+        ]
+      ]
+    },
+    "model-evaluation": {
+      "recommended": [
+        [
+          "model-training"
+        ],
+        [
+          "statistics"
+        ]
+      ],
+      "helpful": [
+        [
+          "supervised-learning"
+        ],
+        [
+          "machine-learning"
+        ]
+      ]
+    },
+    "model-training": {
+      "recommended": [
+        [
+          "data-preprocessing"
+        ],
+        [
+          "python",
+          "r"
+        ]
+      ],
+      "helpful": [
+        [
+          "machine-learning"
+        ],
+        [
+          "scikit-learn"
+        ]
+      ]
+    },
+    "data-preprocessing": {
+      "recommended": [
+        [
+          "python",
+          "r"
+        ]
+      ],
+      "helpful": [
+        [
+          "pandas"
+        ],
+        [
+          "model-training"
+        ]
+      ]
+    },
+    "mlflow": {
+      "strict": [
+        [
+          "model-training"
+        ]
+      ],
+      "recommended": [
+        [
+          "model-evaluation"
+        ]
+      ],
+      "helpful": [
+        [
+          "scikit-learn"
+        ],
+        [
+          "pytorch"
+        ]
+      ]
+    },
+    "model-monitoring": {
+      "strict": [
+        [
+          "model-evaluation"
+        ]
+      ],
+      "recommended": [
+        [
+          "model-deployment"
+        ]
+      ],
+      "helpful": [
+        [
+          "model-training"
+        ]
+      ]
+    },
+    "experiment-tracking": {
+      "recommended": [
+        [
+          "model-training"
+        ]
+      ],
+      "helpful": [
+        [
+          "model-evaluation"
+        ]
+      ]
+    },
+    "model-serving": {
+      "recommended": [
+        [
+          "rest-apis"
+        ],
+        [
+          "model-training"
+        ]
+      ],
+      "helpful": [
+        [
+          "fastapi"
+        ],
+        [
+          "scikit-learn"
+        ]
+      ]
+    },
+    "fastapi": {
+      "strict": [
+        [
+          "python"
+        ]
+      ],
+      "recommended": [
+        [
+          "rest-apis"
+        ]
+      ],
+      "helpful": [
+        [
+          "model-serving"
+        ]
+      ]
+    },
+    "react": {
+      "strict": [
+        [
+          "javascript",
+          "typescript"
+        ]
+      ],
+      "recommended": [
+        [
+          "html"
+        ]
+      ],
+      "helpful": [
+        [
+          "css"
+        ]
+      ]
+    },
+    "next-js": {
+      "strict": [
+        [
+          "react"
+        ]
+      ],
+      "helpful": [
+        [
+          "node-js"
+        ]
+      ]
+    },
+    "github-actions": {
+      "strict": [
+        [
+          "git"
+        ]
+      ],
+      "recommended": [
+        [
+          "ci-cd"
+        ]
+      ],
+      "helpful": [
+        [
+          "github"
+        ]
+      ]
+    },
+    "api-testing": {
+      "recommended": [
+        [
+          "rest-apis"
+        ]
+      ],
+      "helpful": [
+        [
+          "fastapi"
+        ],
+        [
+          "spring-boot"
+        ],
+        [
+          "postman"
+        ]
+      ]
+    },
+    "git": {
+      "helpful": [
+        [
+          "github"
+        ],
+        [
+          "gitlab"
+        ]
+      ]
+    },
+    "microservices": {
+      "recommended": [
+        [
+          "rest-apis"
+        ]
+      ],
+      "helpful": [
+        [
+          "spring-boot"
+        ],
+        [
+          "fastapi"
+        ]
+      ]
+    },
+    "data-visualization": {
+      "helpful": [
+        [
+          "data-analysis"
+        ],
+        [
+          "pandas"
+        ],
+        [
+          "power-bi"
+        ]
+      ]
+    }
+  }
+}

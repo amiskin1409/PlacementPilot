@@ -99,6 +99,7 @@ function Auth({ onReady }: { onReady: (workspace: Workspace) => void }) {
 function App() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const [roles, setRoles] = useState<Role[]>([])
+  const [practiceTopic,setPracticeTopic] = useState('')
   const [roleId, setRoleId] = useState(() => localStorage.getItem('pp_role') ?? 'software-engineer')
   const [prepareEntry, setPrepareEntry] = useState<'resume' | 'target'>('target')
   const [page, setPage] = useState<Page>('Dashboard')
@@ -108,6 +109,8 @@ function App() {
   const [refresh, setRefresh] = useState(0)
   const [menu, setMenu] = useState(false)
   const edge = useRef<{ x: number; y: number } | null>(null)
+  const content = useRef<HTMLElement>(null)
+  const lastPage = useRef<Page | null>(null)
 
   const bump = useCallback(() => setRefresh((value) => value + 1), [])
 
@@ -147,6 +150,14 @@ function App() {
   }, [roleId])
 
   useEffect(() => {
+    document.title = workspace ? page + ' · PlacementPilot' : 'PlacementPilot'
+    if (!workspace) return
+    window.scrollTo(0, 0)
+    if (lastPage.current && lastPage.current !== page) content.current?.focus({ preventScroll: true })
+    lastPage.current = page
+  }, [page, workspace])
+
+  useEffect(() => {
     if (analysisId) localStorage.setItem('pp_analysis', analysisId)
     else localStorage.removeItem('pp_analysis')
   }, [analysisId])
@@ -178,6 +189,7 @@ function App() {
   }
 
   function go(next: string) {
+    setPracticeTopic('')
     if (next === 'Profile' || next === 'Prepare') {
       setPrepareEntry(next === 'Profile' ? 'resume' : 'target')
       next = 'Prepare'
@@ -233,16 +245,17 @@ function App() {
     localStorage.removeItem('pp_answers')
   }
 
-  if (loading) return <main className="boot"><span className="spinner" />Opening PlacementPilot…</main>
+  if (loading) return <main className="boot" role="status" aria-live="polite" aria-busy="true"><span className="spinner" aria-hidden="true" />Opening PlacementPilot…</main>
   if (!workspace) return <Auth onReady={(value) => { init(value); void loadRoles().catch((err: Error) => setError(err.message)); setLoading(false) }} />
 
   const role = roles.find((item) => item.id === roleId)
 
   return (
     <div className={`shell ${menu ? 'menu-open' : ''}`}>
+      <a className="skip-link" href="#main-content">Skip to content</a>
       <aside className="sidebar">
         <Brand />
-        <nav>
+        <nav aria-label="Primary" id="primary-nav">
           {NAV.map((group) => (
             <div className="nav-group" key={group.group}>
               <p className="eyebrow">{group.group}</p>
@@ -290,6 +303,7 @@ function App() {
             className="menu-button"
             aria-label={menu ? 'Close navigation' : 'Open navigation'}
             aria-expanded={menu}
+            aria-controls="primary-nav"
             onClick={() => setMenu(!menu)}
           >{menu ? '✕' : '☰'}</button>
           <div className="topbar-context">
@@ -302,7 +316,7 @@ function App() {
           </div>
         </header>
 
-        <main className="content">
+        <main className="content" id="main-content" ref={content} tabIndex={-1}>
           {error && <p className="error" role="alert">{error}</p>}
 
           <div className="page-enter" key={`${page}:${analysisId ?? ''}`}>
@@ -336,14 +350,14 @@ function App() {
               <AnalysisPage key={analysisId} id={analysisId} role={role} roles={roles} go={go} reloadWorkspace={reloadWorkspace} />
             )}
             {page === 'Roadmap' && (
-              <RoadmapPage analysisId={analysisId} roles={roles} roleId={roleId} go={go} />
+              <RoadmapPage analysisId={analysisId} roles={roles} roleId={roleId} go={go} practice={topic=>{go('Practice');setPracticeTopic(topic)}} />
             )}
-            {page === 'Practice' && <PracticePage roleId={roleId} onFinished={bump} go={go} />}
+            {page === 'Practice' && <PracticePage topic={practiceTopic} roleId={roleId} onFinished={bump} go={go} />}
             {page === 'Interview' && (
               <InterviewPage go={go} role={role} roles={roles} onRoleChange={changeRole} onChanged={bump} />
             )}
-            {page === 'Jobs' && <JobsPage roles={roles} roleId={roleId} go={go} onTracked={bump} />}
-            {page === 'Tracker' && <TrackerPage go={go} onChanged={bump} />}
+            {page === 'Jobs' && <JobsPage roles={roles} roleId={roleId} go={go} onTracked={bump} openAnalysis={openAnalysis} />}
+            {page === 'Tracker' && <TrackerPage prepare={id => openAnalysis(id, 'Roadmap')} go={go} onChanged={bump} />}
           </div>
         </main>
       </div>

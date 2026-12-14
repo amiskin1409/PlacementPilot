@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { Interview, InterviewSession, Role } from '../api'
-import { api, clock, when } from '../api'
+import { api, clock } from '../api'
 import { Bar, Empty, ErrorNote, Loading, Panel, Tag } from '../components'
 
 function AnswerFeedback({role, question}: {role: string; question: string}) {
   const [answer, setAnswer] = useState('')
-  const [feedback, setFeedback] = useState<{signals: string[]; suggestions: string[]; rubric?: {mentioned: string[]; review: string[]; followup: string} | null} | null>(null)
+  const [feedback, setFeedback] = useState<{technical:string; relevance:string; explanation:string; provider:string; signals: string[]; suggestions: string[]; rubric?: {mentioned: string[]; review: string[]; followup: string} | null} | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function reviewAnswer() {
@@ -27,6 +27,8 @@ function AnswerFeedback({role, question}: {role: string; question: string}) {
       {busy ? 'Checking…' : 'Check answer structure'}</button>
     {error && <ErrorNote error={error} />}
     {feedback && <div aria-live="polite">
+      <small>{feedback.provider === "llm" ? "AI-selected coaching priority" : "Offline coaching"} · practice feedback</small>
+      <p>{feedback.technical}</p><p>{feedback.relevance}</p><p>{feedback.explanation}</p>
       <p>Answer structure detected · {feedback.signals.join(', ') || 'No signals found'}</p>
       {feedback.rubric && <>
         <p>Reference concepts mentioned · {feedback.rubric.mentioned.join(', ') || 'None detected'}</p>
@@ -224,10 +226,51 @@ export default function InterviewPage({
         <p className="fine-print">Answer aloud: situation, action, result. If you run out of time, restart and tighten the story.</p>
       </Panel>
 
-      <Panel title="Likely questions" eyebrow="REHEARSE ALOUD">
-        <ol className="questions">
-          {data.prep_questions.map((item) => <li key={item}>{item}</li>)}
-        </ol>
+      <Panel title="Question bank" eyebrow="BEHAVIOURAL · ROLE · RÉSUMÉ">
+        <p className="fine-print">
+          Résumé questions use only projects and skills found in your reviewed résumé.
+          {' '}{data.ai.note}
+          {' '}{data.ai.used ? 'The optional provider re-ranked this local list.' : 'Deterministic order is in use.'}
+        </p>
+        <div className="grid-2">
+          <section>
+            <h4>Behavioural ({data.behavioural.length})</h4>
+            <ol className="questions">
+              {data.behavioural.map((item) => (
+                <li key={item.question}>
+                  {item.question}
+                  {item.guidance && <small className="fine-print"> · {item.guidance}</small>}
+                </li>
+              ))}
+            </ol>
+          </section>
+          <section>
+            <h4>Role-specific ({data.role_specific.length})</h4>
+            <ol className="questions">
+              {data.role_specific.map((item) => (
+                <li key={item.question}>
+                  {item.question}
+                  {item.skill && <Tag tone="info">{item.skill}</Tag>}
+                  {item.followup && <small className="fine-print"> · Follow-up: {item.followup}</small>}
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
+        {data.resume_based.length > 0 && (
+          <>
+            <h4>From your résumé ({data.resume_based.filter((item) => item.kind === 'resume').length})</h4>
+            <ol className="questions">
+              {data.resume_based.map((item) => (
+                <li key={item.question}>
+                  {item.question}
+                  {item.project && <Tag>{item.project}</Tag>}
+                  {item.kind === 'gap' && <Tag tone="low">gap</Tag>}
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
       </Panel>
 
       <Panel title="Your mock interviews" eyebrow="SCHEDULE & FEEDBACK">
@@ -245,7 +288,7 @@ export default function InterviewPage({
               <article className="session" key={session.id}>
                 <div>
                   <strong>{session.role} mock</strong>
-                  <small>{session.scheduled ? when(new Date(session.scheduled).getTime() / 1000) : 'Date not set'} {session.interviewer ? `· ${session.interviewer}` : ''}</small>
+                  <small>{session.scheduled ? (/^\d{4}-\d{2}-\d{2}$/.test(session.scheduled) ? session.scheduled : new Date(session.scheduled).toLocaleDateString()) : 'Date not set'} {session.interviewer ? `· ${session.interviewer}` : ''}</small>
                   {session.notes && <p className="muted">{session.notes}</p>}
                 </div>
                 <div className="session-actions">

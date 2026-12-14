@@ -1,0 +1,11 @@
+# Phase 11 engineering verification
+
+The optional provider selects locally defined statements, edits and coaching choices. The adapter defaults to the configured OpenAI-compatible model and accepts separate LLM_MODEL_WORDING, SUMMARY, REQUIREMENTS, INTERVIEW and FEEDBACK overrides (each prefixed LLM_MODEL_). Examples are in .env.example. Disabled configuration requires no account, key or network access.
+
+Review format 12 invalidates older generated coaching. An approved export remains a frozen artifact. Existing project approvals are revision-checked; editing project source clears index-based bullet approvals for that target. The polish panel can approve an eligible source-bound suggestion using the existing approval endpoint. The PDF comparison and historical-download paths still use the approved snapshot. Optional summaries are extractive and require approval. Without a provider the summary retains its existing manual-entry state. Other features retain their local wording, questions, scores and coaching.
+
+The synthetic example “I built a script in order to test 12 local cases” produced “Built a script to test 12 local cases.” Browser automation approved it for one target, downloaded and extracted that text and checked that it did not enter the master. Alternatives that add technologies or qualifications have no renderer operation. Standalone draft generation also stopped promoting a mentioned technology into the skills section and placing a confirmed fact into Projects without export approval.
+
+Interview feedback now exposes reference-concept coverage, relevance and reasoning prompts, behavioral structure and a next action. A rare-class classifier answer that specifically says accuracy alone is sufficient receives a targeted correction. Optional AI prioritizes existing guidance without receiving the answer. The interface identifies offline versus AI-selected coaching. Feedback affects preparation focus only. It does not grade arbitrary technical answers.
+
+All acceptance programs and the compiled browser journey passed. See AI_EVALUATION_REPORT.md for negative cases and FINAL_INTEGRATION_QA_REPORT.md for gate results. Live model quality and natural-language factual entailment outside the closed edit grammar remain unevaluated.
