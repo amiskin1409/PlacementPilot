@@ -14,7 +14,7 @@ FIELD = re.compile(
     r"(?P<responsibilities>responsibilities|duties)|(?P<eligibility>eligibility|qualifications?)|"
     r"(?P<deadlines>deadline|closing date|apply by))\b\s*[:–—-]?\s*", re.I)
 ENDING = re.compile(rf"\s+(?:(?:is|are|would be)\s+)?(?P<marker>{PREFERRED}|{REQUIRED})[.!]?\s*$", re.I)
-WAIVED = re.compile(r"\b(?:not (?:required|necessary|mandatory)|no (?:prior |previous )?(?:[\w+#.-]+ ){0,4}experience (?:is )?(?:required|necessary))\b", re.I)
+WAIVED = re.compile(r"\b(?:not (?:required|necessary|mandatory)|no need for|(?:do|does) not require|need not|without requiring|no (?:prior |previous )?(?:[\w+#.-]+ ){0,4}experience (?:is )?(?:required|necessary))\b", re.I)
 DIRECTIVE = re.compile(
     r"^(?:(?:you should|candidates? (?:should|must)|applicants? (?:should|must)|"
     r"the (?:candidate|applicant) (?:should|must)|must)\s+(?:have|know|possess)\s+)", re.I)
@@ -31,7 +31,7 @@ EXPERIENCE = re.compile(
     r"\b(?:(?:at least|minimum(?: of)?|up to)\s+)?\d+(?:\s*[-–]\s*\d+|\+)?\s*(?:years?|months?)\b", re.I)
 EDUCATION = re.compile(r"\b(?:bachelor['’]?s?|master['’]?s?|degree|minimum cgpa|graduation year)\b", re.I)
 CLAUSES = re.compile(
-    r"\n|;|(?<=[.!?])\s+(?=[A-Z])|,?\s+\b(?:but|whereas|however)\s+|"
+    r"\n|;|(?<=[.!?])\s+(?=[A-Z])|,?\s+\b(?:but|whereas|however)\s+(?!(?:only|except|unless|provided|if)\b)|"
     rf"(?:,|\s+and)\s*(?=(?:{REQUIRED}|{PREFERRED})\b)", re.I)
 METADATA = re.compile(r"^(?:role|title|company|about us|work mode)\s*:", re.I)
 
@@ -44,7 +44,10 @@ def notice_clauses(raw):
         pending = [pieces[0]]
         for index in range(1, len(pieces), 2):
             delimiter, following = pieces[index:index + 2]
-            if ENDING.search(pending[-1]) or (FIELD.match(pending[0].strip()) and WAIVED.search(following)):
+            qualifier = re.match(r"(?:but\s+)?(?:only|except|unless|provided|if)\b", following, re.I)
+            separate_waiver = (FIELD.match(pending[0].strip()) and WAIVED.search(following)
+                               and not re.search(r"\bare not\b", following, re.I))
+            if not qualifier and (ENDING.search(pending[-1]) or separate_waiver):
                 yield "".join(pending)
                 pending = [following]
             else:
@@ -141,7 +144,11 @@ def parse_target(raw):
             continue
         if not clause or METADATA.match(clause):
             continue
-        if re.match(r"(?:not required|not mandatory|no need for)\s*:", clause, re.I):
+        waiver_heading = re.match(r"(?:not required|not mandatory|no need for)\s*:", clause, re.I)
+        if waiver_heading:
+            if not clause[waiver_heading.end():].strip():
+                section = "waived"
+            out.setdefault("review", []).append(clause)
             continue
         if re.search(r"\b(?:willingness to learn|willing to learn|opportunity to learn)\b", clause, re.I):
             out.setdefault("review", []).append(clause)
@@ -161,6 +168,9 @@ def parse_target(raw):
             section = group = "required" if heading.lastgroup == "requirements" else heading.lastgroup
             text = clause[heading.end():].strip()
             explicit = True
+        elif section == "waived" and not ENDING.search(text):
+            out.setdefault("review", []).append("Not required: " + clause)
+            continue
         if not heading and re.match(r"(?:familiarity with|exposure to)\b", text, re.I) and section in (None, "preferred"):
             group, explicit = "preferred", True
         if not explicit and (DIRECTIVE.search(text) or FILLER.search(text)):
@@ -170,9 +180,10 @@ def parse_target(raw):
         if group in ("eligibility", "responsibilities", "deadlines") and (heading or not ENDING.search(text)):
             out[group].append(clause)
             continue
-        if WAIVED.search(text) and "," not in text and not re.search(r"\s+and\s+", text, re.I):
+        if WAIVED.search(text):
+            out.setdefault("review", []).append(clause)
             continue
-        ending = None if WAIVED.search(text) else ENDING.search(text)
+        ending = ENDING.search(text)
         if ending:
             group = "preferred" if re.fullmatch(PREFERRED, ending["marker"], re.I) else "required"
             text = text[:ending.start()].strip()

@@ -30,7 +30,13 @@ def evaluate_condition(clause, sections):
         fact = matches[0]
         return (MEETS if float(fact[1]) >= float(threshold) else FAILS), fact[0]
 
-    if re.search(r"\b(?:or|either|unless)\b", condition) and "related discipline" not in condition:
+    if re.search(r"\b(?:not open to freshers?|freshers? (?:are |is )?not (?:eligible|allowed|welcome))\b", condition):
+        return VERIFY, "The employer excludes freshers. Confirm qualifying professional experience."
+    if EXPERIENCE_PERMISSION.search(condition):
+        if re.search(r"\b(?:if|unless|only|except|with|must|but|provided|and|or)\b|\d+\s*years?", condition):
+            return VERIFY, "Check the additional condition on the experience waiver."
+        return MEETS, "The employer permits applications without prior professional experience."
+    if re.search(r"\b(?:or|either|unless)\b", re.sub(r"\bor (?:a )?related discipline\b", "", condition)):
         return VERIFY, "Confirm which alternative or exception applies."
     grade = re.search(r"\bcgpa\s*(?:of|:|>=|≥)?\s*(\d+(?:\.\d+)?)", condition)
     if grade:
@@ -41,12 +47,17 @@ def evaluate_condition(clause, sections):
         return numeric(grade[1], r"\bcgpa\s*[:=]?\s*(\d+(?:\.\d+)?)\s*/\s*10\b", education)
     pct = re.search(r"(\d+(?:\.\d+)?)\s*%", condition)
     if pct:
+        if re.search(r"maximum|at most|less than|above|more than|greater than|below|under|[<>]", condition):
+            return VERIFY, "Confirm the percentage threshold operator."
         return numeric(pct[1], r"\b(?:academic percentage|aggregate percentage|overall percentage)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*%", education)
     if "degree" in condition or "bachelor" in condition:
         if re.search(r"bachelor.*computer science", condition) and re.search(
-            r"^(?:completed|earned|awarded)\s+[^\n]*bachelor[^\n]*computer science", education, re.I | re.M
+            r"^(?:completed|earned|awarded)\s+(?:(?:a|the|my)\s+)?bachelor(?:['’]s)?\b"
+            r"(?: (?:of|in) (?:science|engineering|technology|arts))?(?: degree)? in computer science\b", education, re.I | re.M
         ):
             return MEETS, "Reviewed education explicitly records a completed computer science bachelor's degree."
+        if "computer science" in condition and re.search(r"\bcomputer science\b", education, re.I):
+            return VERIFY, "Reviewed education mentions Computer Science. Confirm the required degree and its completion."
         return (VERIFY if education else UNKNOWN), "Confirm completion, discipline and any accepted equivalent."
     if "graduat" in condition or re.search(r"(?:class|batch) of 20\d{2}", condition):
         years = re.findall(r"\b20\d{2}\b", condition)
@@ -68,14 +79,14 @@ def evaluate_condition(clause, sections):
         if location:
             return VERIFY, "Confirm the location or relocation restriction against the declared residence."
         return UNKNOWN, "No declared residence or relocation eligibility."
-    if EXPERIENCE_PERMISSION.search(condition):
-        if re.search(r"\b(?:if|unless|only|except|with|must|but|provided)\b|\d+\s*years?", condition):
-            return VERIFY, "Check the additional condition on the experience waiver."
-        return MEETS, "The employer permits applications without prior professional experience."
     if re.search(r"\b(?:freshers?|experience|years?)\b", condition):
         zero = re.search(r"\bno (?:prior )?professional (?:employment )?experience\b", experience, re.I)
-        if zero and (re.fullmatch(r"(?:experience:\s*)?freshers?[.!]?", condition.strip()) or
-                     re.search(r"\b0\s*[-–]\s*\d+", condition)):
+        entry = re.fullmatch(r"(?:experience:\s*)?(?:freshers?\s*[/,]\s*)?0\s*[-–]\s*(\d+)\s*years?[.!]?", condition.strip())
+        if entry:
+            if zero:
+                return MEETS, "The range includes freshers. Reviewed experience states: " + zero[0]
+            return (VERIFY if experience else UNKNOWN), f"The range includes freshers. Confirm professional experience is within 0–{entry[1]} years."
+        if zero and re.fullmatch(r"(?:experience:\s*)?freshers?[.!]?", condition.strip()):
             return MEETS, zero[0]
         years = re.search(r"(?:minimum(?: of)?|at least)\s*(\d+(?:\.\d+)?)\s*years?", condition)
         if years and zero:

@@ -95,14 +95,27 @@ def repair_word_gaps(text: str) -> str:
     """
     def repair(match):
         token = match.group()
-        if not token.isalpha() or any(c.isupper() for c in token[1:]) or token.casefold() in _known_words():
+        if not token.isalpha() or token.casefold() in _known_words():
             return token
         pieces = _segment_run(token)
+        if pieces and any(c.isupper() for c in token[1:]):
+            # An embedded catalogue spelling can anchor a repair in mixed-case prose.
+            if not any(piece in SKILLS for piece in pieces) or any(
+                piece != piece.lower() and piece not in SKILLS and not (i == 0 and piece.istitle())
+                for i, piece in enumerate(pieces)
+            ):
+                return token
         return " ".join(pieces) if pieces else token
 
-    text = re.sub(r"[A-Za-z]{10,}", repair, text)
-    # A lost space glyph also removes the gap after list separators.
-    return re.sub(r"([,;])(?=[A-Za-z])", r"\1 ", text)
+    def repair_prose(match):
+        if match.lastgroup == "contact":
+            return match.group()
+        if match.lastgroup == "separator":
+            return match.group() + " "
+        return repair(match)
+
+    return re.sub(r"(?P<contact>(?:https?://|www\.)\S+|[\w.+-]+@[\w.-]+)"
+                  r"|(?P<separator>[,;])(?=[A-Za-z])|[A-Za-z]{10,}", repair_prose, text)
 
 
 def _page_rows(page) -> list[str]:
@@ -127,9 +140,12 @@ def reviewed_pdf_pages(data, originals, column_pages):
     result = list(originals)
     try:
         for index, page in enumerate(extract_pages(BytesIO(data), laparams=LAParams(word_margin=0.08))):
-            if index >= len(originals) or index + 1 in column_pages or not originals[index].strip():
+            if index >= len(originals) or not originals[index].strip():
                 continue
             original = originals[index]
+            if index + 1 in column_pages:
+                result[index] = repair_word_gaps(original)
+                continue
             lines = _page_rows(page)
             text = "\n".join(repair_word_gaps(line) for line in lines)
             links = [line for line in original.splitlines() if line.startswith(("https://", "http://"))

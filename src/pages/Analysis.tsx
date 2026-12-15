@@ -125,7 +125,7 @@ function ReadinessSimulator({ id, insight, roles }: { id: string; insight: Insig
     {error && <ErrorNote error={error} />}
     {result && <div aria-live="polite">
       <p>Current readiness {result.current}% · Hypothetical readiness {result.projected}% · Gain {result.delta} points</p>
-      <p>Simulated coverage {result.coverage}% · Estimated study time {result.hours} hours</p>
+      <p>Simulated coverage {result.coverage}% · Estimated preparation exercises including prerequisites: {result.hours} hours. Uses the current target’s saved effort settings.</p>
       <p>Remaining evidence gaps · {result.remaining.join(', ') || 'None'}</p>
       {result.comparison && <p>{roles.find(role => role.id === compare)?.name} · Current {result.comparison.current}% · Hypothetical {result.comparison.projected}%</p>}
     </div>}

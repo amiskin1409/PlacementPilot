@@ -220,23 +220,30 @@ def dependency_order(tasks, selected):
     return order
 
 
+def exercise_schedule(tasks, ordered_tasks, preferences):
+    schedule = {}
+    for name in ordered_tasks:
+        for base in tasks[name]["foundations"]:
+            schedule.setdefault(base, preferences.effort.get(base, 3))
+        schedule[name] = tasks[name]["hours"]
+    return schedule
+
+
+def include_prerequisites(tasks, name, selected):
+    if name in selected:
+        return
+    selected.add(name)
+    for dep in tasks[name]["requires"]:
+        include_prerequisites(tasks, dep, selected)
+
+
 def bundles(tasks, insight, hours, p, exact_limit=EXACT_LIMIT, beam_width=BEAM_WIDTH):
     actionable, ordered = priorities(tasks, hours)
     candidates = [t["skill"] for t in ordered if t["mandatory"] or p.include_optional]
-    def closure(name, selected):
-        if name in selected:
-            return
-        selected.add(name)
-        for dep in tasks[name]["requires"]:
-            closure(dep, selected)
 
     def evaluate(selected):
         ordered_tasks = dependency_order(tasks, selected)
-        schedule = {}
-        for n in ordered_tasks:
-            for base in tasks[n]["foundations"]:
-                schedule.setdefault(base, p.effort.get(base, 3))
-            schedule.setdefault(n, tasks[n]["hours"])
+        schedule = exercise_schedule(tasks, ordered_tasks, p)
         cost = sum(schedule.values())
         if cost > hours:
             return None
@@ -272,7 +279,7 @@ def bundles(tasks, insight, hours, p, exact_limit=EXACT_LIMIT, beam_width=BEAM_W
     for name in candidates:
         for selected in list(pool):
             expanded = set(selected)
-            closure(name, expanded)
+            include_prerequisites(tasks, name, expanded)
             key = frozenset(expanded)
             if key not in pool:
                 value = evaluate(expanded)

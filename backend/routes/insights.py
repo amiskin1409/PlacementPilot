@@ -7,8 +7,7 @@ from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException
 
 from .. import match, preparation
-from ..catalog import canonical, resources, role as role_pack
-from ..roadmap import estimated_hours, fallback_resources
+from ..catalog import canonical, role as role_pack
 from ..db import engine
 from ..deps import owned_analysis, query, student
 
@@ -36,15 +35,24 @@ class Scenario(BaseModel):
 @router.post("/analyses/{analysis_id}/simulate")
 def simulate(analysis_id: str, scenario: Scenario, u=Depends(student)):
     with engine.connect() as db:
-        snapshot, _ = owned_analysis(db, analysis_id, u["id"])
-    current = match.insights(snapshot)
+        snapshot, revision = owned_analysis(db, analysis_id, u["id"])
+        raw = query(db, "SELECT preferences FROM preparation_preferences WHERE analysis=:a AND student=:s AND revision=:r",
+                    a=analysis_id, s=u["id"], r=revision).scalar()
+    preferences = preparation.Preferences.model_validate_json(raw) if raw else preparation.Preferences()
+    snapshot["_project_sources"] = match.project_sources(snapshot)
+    cache = {}
+    current = match.insights(snapshot, evidence_cache=cache)
     valid = set(current["required"] + current["preferred"])
     if scenario.skills.keys() - valid:
         raise HTTPException(422, "Choose skills from the reviewed analysis.")
     result = match.project_readiness(current, scenario.skills)
-    remaining = {row["skill"] for row in current["gaps"]}
-    result["hours"] = sum(estimated_hours(resources().get(s) or fallback_resources(s)) for s in scenario.skills
-                          if s in remaining)
+    tasks = preparation.classify(snapshot, current, preferences, {}, cache)
+    selected = set()
+    for name in scenario.skills:
+        if tasks[name]["state"] != "demonstrated":
+            preparation.include_prerequisites(tasks, name, selected)
+    order = preparation.dependency_order(tasks, selected)
+    result["hours"] = sum(preparation.exercise_schedule(tasks, order, preferences).values())
     if scenario.comparison_role:
         pack = role_pack(scenario.comparison_role)
         if not pack:

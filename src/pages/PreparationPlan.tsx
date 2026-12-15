@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, type Role } from '../api'
-import { Panel, ErrorNote } from '../components'
+import { api, type Role, type MandatoryStates } from '../api'
+import { Panel, ErrorNote, MandatoryBreakdown } from '../components'
 
 type Preferences = {days: number; hours: number; period: string; deadline: string | null; mode: string;
   confidence: string; include_optional: boolean; effort: Record<string,number>; from_role: string | null; to_role: string | null}
@@ -14,7 +14,7 @@ type Bundle = {selected: string[]; schedule: Record<string,number>; hours: numbe
 type Comparison = {from: string; to: string; common: string[]; mandatory: string[]; preferred: string[]; alternatives: string[];
   reusable: {skill:string; state:string; excerpt:string}[]; current:number|null; projections:(number|null)[];
   additional_hours:number; remaining_hours:number; nearest:{name:string;hours:number}[]; extensions:(Extension & {skill:string})[]}
-type Result = {budget:number; current:number|null; summary:Record<string,string[]>; optional_count:number;
+type Result = {budget:number; current:number|null; summary:MandatoryStates; optional_count:number;
   tasks:Task[]; demonstrated:Task[]; plans:Bundle[]; method:string; comparison:Comparison|null}
 const statuses = ['Not started','In progress','Completed (self-reported)','Awaiting verification']
 const list = (values:string[]) => values.join(', ') || 'None'
@@ -88,7 +88,8 @@ export default function PreparationPlan({id,revision,roles,role,skills,go}:{
     </Panel>
     {result && plan && <>
       <Panel title="Preparation strategy">
-        <p>Current technical readiness <strong>{percent(result.current)}</strong> · {result.summary.demonstrated.length} mandatory demonstrated · {result.summary.verify.length} require verification · {result.summary.missing.length} unsupported · {result.optional_count} optional enhancements</p>
+        <p>Current technical readiness <strong>{percent(result.current)}</strong> · {result.optional_count} optional enhancements</p>
+        <MandatoryBreakdown groups={result.summary} />
         <label>Strategy<select value={choice} onChange={e=>setChoice(Number(e.target.value))}>{result.plans.map((b,i)=><option key={i} value={i}>{b.strategies.join(' / ')}</option>)}</select></label>
         <p><strong>{plan.hours} of {result.budget} available hours</strong> · Hypothetical readiness {percent(plan.projected)} · {result.method}</p>
         <p>Mandatory-first prioritizes required coverage. Maximum gain favors readiness points. Project-focused favors existing project work. Balanced also considers learning mode. Strategies with the same tasks share an option.</p>
