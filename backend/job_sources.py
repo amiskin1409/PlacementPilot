@@ -1,16 +1,24 @@
-"""Optional live job import from a licensed aggregator.
+"""Optional live job import from licensed aggregators or employer job boards.
 
 LinkedIn and Naukri do not expose a public jobs API and their terms forbid
-scraping, so this module only talks to providers that allow it: Adzuna,
-JSearch (RapidAPI) or Jooble. Without a key, the curated dataset is used.
+scraping, so this module only talks to providers that permit it:
+- Greenhouse Job Board API (unauthenticated public GET for approved boards)
+- Adzuna (requires JOBS_APP_ID and JOBS_API_KEY)
+- JSearch via RapidAPI (requires JOBS_API_KEY)
+- Jooble (requires JOBS_API_KEY)
+
+Without configuration, the curated dataset and manual imports are used.
 """
 from __future__ import annotations
 
+import html
 import os
 import re
+from urllib.parse import quote
 
 import httpx
 
+from . import opportunities
 from .catalog import skills_in
 
 
@@ -18,10 +26,20 @@ def config() -> dict:
     provider = (os.getenv("JOBS_PROVIDER") or "").strip().lower()
     key = os.getenv("JOBS_API_KEY") or os.getenv("JOBS_APP_KEY") or ""
     app_id = os.getenv("JOBS_APP_ID") or ""
-    country = os.getenv("JOBS_COUNTRY") or "in"
-    ttl_hours = int(os.getenv("JOBS_TTL_HOURS") or "6")
+    country = (os.getenv("JOBS_COUNTRY") or "in").strip().lower() or "in"
+    try:
+        ttl_hours = max(1, int(os.getenv("JOBS_TTL_HOURS") or "6"))
+    except ValueError:
+        ttl_hours = 6
+    greenhouse_board = (
+        os.getenv("JOBS_GREENHOUSE_BOARD")
+        or os.getenv("JOBS_BOARD_TOKEN")
+        or ""
+    ).strip()
+    greenhouse_company = (os.getenv("JOBS_GREENHOUSE_COMPANY") or "").strip()
     enabled = (
-        (provider == "adzuna" and bool(key and app_id))
+        (provider == "greenhouse" and bool(greenhouse_board))
+        or (provider == "adzuna" and bool(key and app_id))
         or (provider in ("jsearch", "jooble") and bool(key))
     )
     return {
@@ -30,17 +48,30 @@ def config() -> dict:
         "app_id": app_id,
         "country": country,
         "ttl_hours": ttl_hours,
+        "greenhouse_board": greenhouse_board,
+        "greenhouse_company": greenhouse_company,
         "enabled": enabled,
     }
 
 
 def status() -> dict:
     cfg = config()
-    return {"enabled": cfg["enabled"], "provider": cfg["provider"] or None, "ttl_hours": cfg["ttl_hours"]}
+    return {
+        "enabled": cfg["enabled"],
+        "provider": cfg["provider"] or None,
+        "ttl_hours": cfg["ttl_hours"],
+        "board": cfg["greenhouse_board"] or None,
+    }
 
 
 def _slug(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")[:40]
+
+
+def _clean_html(value: str) -> str:
+    text = html.unescape(str(value or ""))
+    text = re.sub(r"<[^>]+>", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def _salary(low, high) -> str:
@@ -51,53 +82,114 @@ def _salary(low, high) -> str:
     return str(int(low or high))
 
 
-def _normalize(provider: str, item: dict, role_id: str) -> dict | None:
-    if provider == "adzuna":
-        title = item.get("title") or ""
-        company = (item.get("company") or {}).get("display_name") or "Company"
-        location = (item.get("location") or {}).get("display_name") or "India"
-        description = item.get("description") or ""
-        url = item.get("redirect_url") or ""
-        posted = (item.get("created") or "")[:10]
-        salary = _salary(item.get("salary_min"), item.get("salary_max"))
-        job_id = item.get("id")
-    elif provider == "jsearch":
-        title = item.get("job_title") or ""
-        company = item.get("employer_name") or "Company"
-        location = ", ".join(filter(None, [item.get("job_city"), item.get("job_country")])) or "India"
-        description = item.get("job_description") or ""
-        url = item.get("job_apply_link") or ""
-        posted = (item.get("job_posted_at_datetime_utc") or "")[:10]
-        salary = "Not disclosed"
-        job_id = item.get("job_id")
-    else:  # jooble
-        title = item.get("title") or ""
-        company = item.get("company") or "Company"
-        location = item.get("location") or "India"
-        description = re.sub(r"<[^>]+>", " ", item.get("snippet") or "")
-        url = item.get("link") or ""
-        posted = (item.get("updated") or "")[:10]
-        salary = item.get("salary") or "Not disclosed"
-        job_id = item.get("id") or _slug(f"{company}-{title}-{location}")
+def _infer_work_mode(title: str, location: str, description: str, explicit_remote: bool = False) -> str:
+    if explicit_remote:
+        return "Remote"
+    combined = f"{title} {location} {description[:400]}".casefold()
+    if any(token in combined for token in ("remote", "work from home", "wfh", "anywhere in india")):
+        return "Remote"
+    if "hybrid" in combined:
+        return "Hybrid"
+    if any(token in combined for token in ("on-site", "onsite", "in-office", "in office")):
+        return "On-site"
+    return "Not specified"
 
-    if not title or not url:
+
+def _normalize(
+    provider: str,
+    item: dict,
+    role_id: str,
+    *,
+    board: str = "",
+    company_override: str = "",
+) -> dict | None:
+    if not isinstance(item, dict):
         return None
+    explicit_remote = False
+    verified = False
+
+    if provider == "greenhouse":
+        title = str(item.get("title") or "").strip()
+        company = (
+            company_override
+            or str(item.get("company_name") or "").strip()
+            or board.replace("-", " ").replace("_", " ").strip().title()
+            or "Employer"
+        )
+        loc_obj = item.get("location")
+        location = (loc_obj.get("name") if isinstance(loc_obj, dict) else str(loc_obj or "")) or "Not specified"
+        description = _clean_html(item.get("content") or item.get("description") or "")
+        url = str(item.get("absolute_url") or "").strip()
+        posted = str(item.get("updated_at") or item.get("first_published") or "")[:10]
+        salary = "Not disclosed"
+        job_id = str(item.get("id") or "")
+        source = f"Greenhouse ({company})"
+        verified = True
+    elif provider == "adzuna":
+        title = str(item.get("title") or "").strip()
+        company = ((item.get("company") or {}).get("display_name") or "Company").strip()
+        location = ((item.get("location") or {}).get("display_name") or "India").strip()
+        description = _clean_html(item.get("description") or "")
+        url = str(item.get("redirect_url") or "").strip()
+        posted = str(item.get("created") or "")[:10]
+        salary = _salary(item.get("salary_min"), item.get("salary_max"))
+        job_id = str(item.get("id") or "")
+        source = "Adzuna (live)"
+    elif provider == "jsearch":
+        title = str(item.get("job_title") or "").strip()
+        company = str(item.get("employer_name") or "Company").strip()
+        location = ", ".join(
+            filter(None, [item.get("job_city"), item.get("job_state"), item.get("job_country")])
+        ) or "India"
+        description = _clean_html(item.get("job_description") or "")
+        url = str(item.get("job_apply_link") or "").strip()
+        posted = str(item.get("job_posted_at_datetime_utc") or "")[:10]
+        salary = _salary(item.get("job_min_salary"), item.get("job_max_salary"))
+        job_id = str(item.get("job_id") or "")
+        explicit_remote = bool(item.get("job_is_remote"))
+        source = "JSearch (live)"
+    else:  # jooble
+        title = str(item.get("title") or "").strip()
+        company = str(item.get("company") or "Company").strip()
+        location = str(item.get("location") or "India").strip()
+        description = _clean_html(item.get("snippet") or "")
+        url = str(item.get("link") or "").strip()
+        posted = str(item.get("updated") or "")[:10]
+        salary = str(item.get("salary") or "Not disclosed")
+        job_id = str(item.get("id") or _slug(f"{company}-{title}-{location}"))
+        source = "Jooble (live)"
+
+    clean_url = opportunities.canonical_url(url)
+    if not title or not clean_url:
+        return None
+
+    location = opportunities.normalize_location(location)
+    mode = _infer_work_mode(title, location, description, explicit_remote=explicit_remote)
     haystack = f"{title} {description}"
-    skills = skills_in(haystack)[:10]
+    skills = skills_in(haystack)[:12]
+    prefix = f"{provider}-{board}" if provider == "greenhouse" and board else provider
+    external_id = job_id or _slug(f"{company}-{title}-{location}")
+
     return {
-        "id": f"live-{provider}-{job_id}",
-        "company": company,
-        "role": title[:120],
+        "id": f"live-{prefix}-{external_id}"[:120],
+        "external_id": external_id[:120],
+        "provider": provider,
+        "company": company[:160],
+        "title": title[:160],
+        "role": title[:160],
         "role_id": role_id,
-        "location": location[:120],
-        "mode": "On-site",
+        "location": location[:160],
+        "mode": mode,
         "experience": "Not specified",
-        "salary": salary,
+        "salary": salary[:80],
         "posted": posted or "",
         "skills": skills,
-        "description": re.sub(r"\s+", " ", description)[:500],
-        "apply_url": url,
-        "source": f"{provider.title()} (live)",
+        "description": description[:4000],
+        "apply_url": clean_url,
+        "source": source[:120],
+        "status": "open",
+        "verified": verified,
+        "verification": "provider",
         "live": True,
     }
 
@@ -105,13 +197,98 @@ def _normalize(provider: str, item: dict, role_id: str) -> dict | None:
 class JobProviderError(Exception):
     """External job listings could not be retrieved."""
 
+    def __init__(
+        self,
+        message: str = "Live job provider unavailable.",
+        *,
+        code: str = "provider_unavailable",
+        status_code: int = 503,
+        retry_after: int | None = None,
+    ):
+        super().__init__(message)
+        self.code = code
+        self.status_code = status_code
+        self.retry_after = retry_after
+
+
+def _handle_http_status(response: httpx.Response, provider: str) -> None:
+    if response.status_code == 429:
+        retry_raw = response.headers.get("Retry-After")
+        retry_after = int(retry_raw) if retry_raw and retry_raw.isdigit() else None
+        raise JobProviderError(
+            f"{provider.title()} quota or rate limit reached. Cached and curated listings remain available.",
+            code="quota_exhausted",
+            status_code=429,
+            retry_after=retry_after,
+        )
+    if response.status_code in (401, 403):
+        raise JobProviderError(
+            f"{provider.title()} rejected the configured credentials.",
+            code="auth_error",
+            status_code=502,
+        )
+    response.raise_for_status()
+
+
+def _parse_json(response: httpx.Response) -> dict:
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise JobProviderError(
+            "Live job provider returned malformed JSON.",
+            code="invalid_response",
+            status_code=502,
+        ) from exc
+    if not isinstance(payload, dict):
+        raise JobProviderError(
+            "Live job provider returned an unexpected payload shape.",
+            code="invalid_response",
+            status_code=502,
+        )
+    return payload
+
 
 def fetch(role: str, role_id: str, location: str = "", limit: int = 20) -> list[dict]:
     cfg = config()
     if not cfg["enabled"]:
         return []
     provider = cfg["provider"]
+    jobs: list[dict] = []
+
     try:
+        if provider == "greenhouse":
+            boards = [b.strip() for b in cfg["greenhouse_board"].split(",") if b.strip()]
+            for board in boards:
+                safe_board = quote(board, safe="")
+                response = httpx.get(
+                    f"https://boards-api.greenhouse.io/v1/boards/{safe_board}/jobs",
+                    params={"content": "true"},
+                    timeout=15,
+                )
+                _handle_http_status(response, provider)
+                payload = _parse_json(response)
+                items = payload.get("jobs", [])
+                if not isinstance(items, list):
+                    raise JobProviderError(
+                        "Greenhouse returned an invalid jobs list.",
+                        code="invalid_response",
+                        status_code=502,
+                    )
+                for item in items:
+                    normalized = _normalize(
+                        provider,
+                        item,
+                        "",  # Let opportunities.normalise infer role_id per job title
+                        board=board,
+                        company_override=cfg["greenhouse_company"],
+                    )
+                    if not normalized:
+                        continue
+                    if location and not opportunities.location_matches(normalized["location"], location):
+                        continue
+                    jobs.append(normalized)
+            return jobs[:limit]
+
         if provider == "adzuna":
             params = {
                 "app_id": cfg["app_id"],
@@ -127,8 +304,8 @@ def fetch(role: str, role_id: str, location: str = "", limit: int = 20) -> list[
                 params=params,
                 timeout=15,
             )
-            response.raise_for_status()
-            items = response.json().get("results", [])
+            _handle_http_status(response, provider)
+            items = _parse_json(response).get("results", [])
         elif provider == "jsearch":
             response = httpx.get(
                 "https://jsearch.p.rapidapi.com/search",
@@ -143,19 +320,37 @@ def fetch(role: str, role_id: str, location: str = "", limit: int = 20) -> list[
                 },
                 timeout=15,
             )
-            response.raise_for_status()
-            items = response.json().get("data", [])
+            _handle_http_status(response, provider)
+            items = _parse_json(response).get("data", [])
         else:  # jooble
             response = httpx.post(
                 f"https://jooble.org/api/{cfg['key']}",
                 json={"keywords": role, "location": location},
                 timeout=15,
             )
-            response.raise_for_status()
-            items = response.json().get("jobs", [])
+            _handle_http_status(response, provider)
+            items = _parse_json(response).get("jobs", [])
+    except JobProviderError:
+        raise
+    except httpx.TimeoutException as exc:
+        raise JobProviderError(
+            "Live job provider timed out. Cached and curated listings remain available.",
+            code="timeout",
+            status_code=504,
+        ) from exc
     except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
-        raise JobProviderError("Live job provider unavailable.") from exc
-    jobs = []
+        raise JobProviderError(
+            "Live job provider unavailable. Cached and curated listings remain available.",
+            code="provider_unavailable",
+            status_code=503,
+        ) from exc
+
+    if not isinstance(items, list):
+        raise JobProviderError(
+            "Live job provider returned an invalid items list.",
+            code="invalid_response",
+            status_code=502,
+        )
     for item in items:
         normalized = _normalize(provider, item, role_id)
         if normalized:

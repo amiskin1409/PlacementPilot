@@ -451,6 +451,17 @@ export type JobMatch = {
   missing_required: string[]
   partial_required: string[]
   missing_preferred: string[]
+  explanation?: { formula: string; summary: string }
+  prep_activities?: {
+    skill: string
+    reason: string
+    title: string
+    platform: string
+    url: string
+    type: string
+    hours: number
+  }[]
+  remote_eligibility?: { scope: string; india_eligible: boolean | null; label: string }
   eligibility: {
     status: 'unknown' | 'check' | 'fails' | string
     reasons: string[]
@@ -473,6 +484,7 @@ export type Job = {
   employment_type?: string
   employment_label?: string
   work_mode?: string
+  remote_eligibility?: { scope: string; india_eligible: boolean | null; label: string }
   mode: string
   experience: string
   education?: string
@@ -487,6 +499,7 @@ export type Job = {
   apply_url: string
   source: string
   retrieved?: string
+  verified?: boolean
   verification?: 'synthetic' | 'user-imported' | 'provider'
   status?: string
   synthetic?: boolean
@@ -499,6 +512,7 @@ export type JobPreferences = {
   locations: string[]
   work_modes: string[]
   employment_types: string[]
+  experience_levels?: string[]
   preferred_role_id: string
   include_remote: boolean
   notes?: string
@@ -514,7 +528,14 @@ export type JobFilters = {
   experience: string[]
 }
 
-export type LiveStatus = { enabled: boolean; provider: string | null; ttl_hours: number }
+export type LiveStatus = {
+  enabled: boolean
+  provider: string | null
+  ttl_hours: number
+  board?: string | null
+  last_refreshed?: number | null
+  stale?: boolean
+}
 export type JobsResponse = {
   total: number
   live_count: number
