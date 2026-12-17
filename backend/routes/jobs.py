@@ -111,6 +111,19 @@ def lookup_job(db, job_id: str, owner: str | None = None) -> dict:
     )
 
 
+def live_status(db) -> dict:
+    base = job_sources.status()
+    last_fetched = query(db, "SELECT MAX(fetched) FROM imported_jobs").scalar()
+    last_ts = int(last_fetched) if last_fetched else None
+    ttl_seconds = int(base["ttl_hours"]) * 3600
+    stale = bool(last_ts and (int(time.time()) - last_ts) > ttl_seconds)
+    return {
+        **base,
+        "last_refreshed": last_ts,
+        "stale": stale,
+    }
+
+
 def cached_live(db, owner: str) -> list[dict]:
     cutoff = int(time.time()) - job_sources.config()["ttl_hours"] * 3600
     rows = query(db, "SELECT payload FROM imported_jobs WHERE fetched >= :cutoff OR id IN "
@@ -186,7 +199,8 @@ class ApplicationUpdate(ApplicationSchedule):
 class Preferences(BaseModel):
     locations: list[str] = Field(default_factory=list, max_length=10)
     work_modes: list[str] = Field(default_factory=list, max_length=4)
-    employment_types: list[str] = Field(default_factory=list, max_length=4)
+    employment_types: list[str] = Field(default_factory=list, max_length=5)
+    experience_levels: list[str] = Field(default_factory=list, max_length=6)
     preferred_role_id: str = Field(default="", max_length=80)
     include_remote: bool = True
     notes: str = Field(default="", max_length=400)
@@ -248,6 +262,7 @@ def list_jobs(
     employment_type: str = "",
     experience: str = "",
     remote: bool = False,
+    remote_scope: str = "",
     min_fit: int = 0,
     min_match: int = 0,
     deadline_days: int = 0,
@@ -256,6 +271,7 @@ def list_jobs(
     sort: str = "recommend",
     live: bool = False,
     include_synthetic: bool = True,
+    include_closed: bool = False,
     u=Depends(student),
 ):
     profile = json.loads(u["profile"])
@@ -264,8 +280,11 @@ def list_jobs(
         saved = saved_ids(db, u["id"])
         preferences = preferences_for(db, u["id"])
         source = source_items(db, u["id"], live, saved_only, today)
+        live_info = live_status(db)
     source = [job for job in source if (not saved_only or job["id"] in saved)
-              and (not mine or job["provider"] == "manual") and (include_synthetic or not job["synthetic"])]
+              and (not mine or job["provider"] == "manual")
+              and (include_synthetic or not job["synthetic"])
+              and (include_closed or saved_only or opportunities.is_active(job))]
     source.sort(key=lambda job: (job["id"] not in saved, job["synthetic"]))
     source, duplicates = opportunities.dedupe(source)
     role_cache: dict = {}
@@ -273,7 +292,7 @@ def list_jobs(
     for job in source:
         if role and role not in (job.get("role_id"), job.get("role")):
             continue
-        if location and location.casefold() not in (job.get("location") or "").casefold():
+        if location and not opportunities.location_matches(job.get("location"), location):
             continue
         if mode and mode.casefold() != (job.get("mode") or "").casefold():
             continue
@@ -284,6 +303,8 @@ def list_jobs(
         if experience and experience.casefold() != (job.get("experience") or "").casefold():
             continue
         if remote and job.get("work_mode") != "remote":
+            continue
+        if remote_scope and (job.get("remote_eligibility") or {}).get("scope") != remote_scope:
             continue
         if deadline_days:
             deadline = job.get("deadline")
@@ -326,7 +347,7 @@ def list_jobs(
         "jobs": results,
         "duplicates": duplicates,
         "preferences": preferences,
-        "live": job_sources.status(),
+        "live": live_info,
         "filters": {
             "roles": sorted({(job.get("role_id") or "", job.get("role") or "") for job in source}),
             "locations": sorted({job.get("location") for job in source if job.get("location")}),
@@ -440,14 +461,14 @@ class RefreshRequest(BaseModel):
 @router.post("/jobs/refresh")
 def refresh_live(body: RefreshRequest, u=Depends(student)):
     if not job_sources.status()["enabled"]:
-        raise HTTPException(422, "Live jobs are not configured. Set JOBS_PROVIDER and JOBS_API_KEY.")
+        raise HTTPException(422, "Live jobs are not configured. Set JOBS_PROVIDER and provider credentials or board token.")
     pack = role_pack(body.role_id)
     if not pack:
         raise HTTPException(404, "Unknown role.")
     try:
         jobs = job_sources.fetch(pack["name"], body.role_id, body.location)
-    except job_sources.JobProviderError:
-        raise HTTPException(503, "Live listings are unavailable. Retry later or browse curated jobs.") from None
+    except job_sources.JobProviderError as exc:
+        raise HTTPException(exc.status_code, str(exc)) from None
     now = int(time.time())
     with engine.begin() as db:
         for job in jobs:
@@ -460,7 +481,12 @@ def refresh_live(body: RefreshRequest, u=Depends(student)):
                 payload=json.dumps(job),
                 fetched=now,
             )
-    return {"fetched": len(jobs), "jobs": jobs}
+    return {
+        "fetched": len(jobs),
+        "jobs": jobs,
+        "last_refreshed": now,
+        "provider": job_sources.config()["provider"],
+    }
 
 
 @router.get("/jobs/{job_id}")
