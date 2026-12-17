@@ -808,8 +808,12 @@ def summary_suggestion(sections: dict) -> dict | None:
         return None
     # Category and length suffice to select an extractive summary. Keep all source text local.
     data = llm.chat_json("Select one or two diverse source statements for a short resume summary. "
-                         "Return only JSON with edits containing their zero-based integer indices.",
-                         json.dumps([(category,len(line.split())) for category,line in candidates]), task="summary")
+                         "You may only choose integer indices from 0 to " + str(len(candidates) - 1) +
+                         " from the supplied descriptors. Return only JSON {\"edits\": [indices]}. "
+                         "Choose at least one and at most two distinct indices; never invent text.",
+                         json.dumps([{"index": index, "section": category, "words": len(line.split())}
+                                     for index, (category, line) in enumerate(candidates)]),
+                         task="summary", schema=llm.IndexChoices.model_json_schema())
     try:
         selected = llm.IndexChoices.model_validate(data).edits
     except ValueError:

@@ -28,6 +28,7 @@ import type { Role, Workspace } from './api'
 import { api } from './api'
 import { Empty } from './components'
 import { useTheme, type ThemePreference } from './theme'
+import { AIStatusBadge, useAIStatus } from './ai'
 import './style.css'
 import AnalysisPage from './pages/Analysis'
 import DashboardPage from './pages/Dashboard'
@@ -233,6 +234,7 @@ function Auth({
 
 function App() {
   const { preference: themePref, setPreference: setThemePref } = useTheme()
+  const { status: aiStatus } = useAIStatus()
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const [roles, setRoles] = useState<Role[]>([])
   const [practiceTopic, setPracticeTopic] = useState('')
@@ -462,6 +464,7 @@ function App() {
         <div className="sidebar-foot">
           {!sidebarCollapsed && (
             <>
+              <AIStatusBadge status={aiStatus} compact />
               <label className="role-picker">
                 <span>Default role</span>
                 <select value={roleId} onChange={(event) => changeRole(event.target.value)}>
@@ -589,7 +592,7 @@ function App() {
             )}
             {page === 'Practice' && <PracticePage topic={practiceTopic} roleId={roleId} onFinished={bump} go={go} />}
             {page === 'Interview' && (
-              <InterviewPage go={go} role={role} roles={roles} onRoleChange={changeRole} onChanged={bump} />
+              <InterviewPage go={go} role={role} roles={roles} onRoleChange={changeRole} onChanged={bump} analysisId={analysisId} />
             )}
             {page === 'Jobs' && <JobsPage roles={roles} roleId={roleId} go={go} onTracked={bump} openAnalysis={openAnalysis} />}
             {page === 'Tracker' && <TrackerPage prepare={(id) => openAnalysis(id, 'Roadmap')} go={go} onChanged={bump} />}

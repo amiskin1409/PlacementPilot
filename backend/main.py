@@ -135,6 +135,7 @@ def delete_account(body: AccountDeletion, response: Response, u=Depends(student)
         for table in tables:
             query(db, f"DELETE FROM {table} WHERE student=:owner", owner=u["id"])
         query(db, "DELETE FROM students WHERE id=:owner", owner=u["id"])
+    ai_routes.clear_owner_cache(u["id"])
     response.delete_cookie("pp_session")
     return {"ok": True}
 

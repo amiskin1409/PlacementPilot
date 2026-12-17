@@ -2,6 +2,7 @@ import PreparationPlan from './PreparationPlan'
 import { useEffect, useState } from 'react'
 import type { Analysis, AIPolish, InsightRow, Insights, Review, ReviewChange, Role } from '../api'
 import { api } from '../api'
+import { AIStatusBadge, polishBullets, useAIStatus } from '../ai'
 import { Bar, Empty, ErrorNote, FieldEditor, Loading, MandatoryBreakdown, JourneySteps, Panel, Ring, StrengthTag, Tag } from '../components'
 
 function SkillDecision({
@@ -221,6 +222,7 @@ export default function AnalysisPage({
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
   const [polish, setPolish] = useState<AIPolish | null>(null)
+  const { status: aiStatus } = useAIStatus()
   const [review, setReview] = useState<Review | null>(null)
   const [reviewBusy, setReviewBusy] = useState(false)
   const [refName, setRefName] = useState('')
@@ -402,9 +404,9 @@ export default function AnalysisPage({
     const lines = (analysis?.proposals ?? []).filter(p => p.key.startsWith('bullet:')).map(p => p.before).filter(Boolean).slice(0, 12)
     if (!lines.length) return
     return run(async () => {
-      const result = await api<AIPolish>('ai/polish', 'POST', { lines, role: role?.id ?? 'software-engineer' })
+      const result = await polishBullets(lines, role?.id ?? 'software-engineer')
       setPolish(result)
-      setNote(result.provider === 'llm' ? 'AI provider responded.' : 'Offline rules used. Configure a key for AI wording.')
+      setNote(result.provider === 'llm' ? 'AI-assisted wording returned.' : 'Deterministic rules used for wording.')
     })
   }
 
@@ -930,7 +932,8 @@ export default function AnalysisPage({
                 ))}
               </div>
             )}
-            <div className="button-row">
+            <div className="ai-row">
+              <AIStatusBadge status={aiStatus} />
               <button className="quiet" disabled={busy || !analysis.proposals.some(p => p.key.startsWith('bullet:'))} onClick={() => void askAi()}>Polish a bullet with AI</button>
             </div>
             {polish && (
