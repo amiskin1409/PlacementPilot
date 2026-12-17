@@ -49,7 +49,7 @@ _LOCATION_ALIAS_RE = re.compile(
 )
 
 _INDIA_REMOTE_RE = re.compile(
-    r"\b(?:india|pan[- ]india|anywhere in india|remote[- ]in|bengaluru|mumbai|delhi|hyderabad|pune|chennai|kolkata|gurugram|noida)\b",
+    r"\b(?:india|pan[- ]india|anywhere in india|bengaluru|mumbai|delhi|hyderabad|pune|chennai|kolkata|gurugram|noida)\b",
     re.IGNORECASE,
 )
 _NON_INDIA_REMOTE_RE = re.compile(
@@ -95,12 +95,12 @@ def canonical_url(url: str) -> str:
     if parts.scheme not in ("http", "https") or not parts.netloc:
         return ""
     host = parts.netloc.casefold()
-    if host.startswith("www."):
-        host = host[4:]
     if not host or "." not in host:
         return ""
     path = parts.path.rstrip("/") or "/"
-    return urlunsplit((parts.scheme.lower(), host, path, "", ""))
+    query = "&".join(field for field in parts.query.split("&")
+                     if field and not field.partition("=")[0].casefold().startswith("utm_"))
+    return urlunsplit((parts.scheme.lower(), host, path, query, parts.fragment))
 
 
 def valid_url(url: str) -> bool:
@@ -158,7 +158,9 @@ def remote_eligibility(raw: dict, location: str, description: str, work_mode: st
             "india_eligible": False,
             "label": "Remote (non-India restriction stated)",
         }
-    if _INDIA_REMOTE_RE.search(haystack):
+    if _INDIA_REMOTE_RE.search(location) or re.search(
+            r"\b(?:remote (?:in|from)|work (?:in|from)|based in|anywhere in|residents of) india\b",
+            description, re.I):
         return {
             "scope": "india",
             "india_eligible": True,
@@ -263,7 +265,10 @@ def normalise(raw: dict, *, provider: str, synthetic: bool = False, owner: str |
     required = _skill_list(raw.get("required_skills") or raw.get("required") or [])
     preferred = _skill_list(raw.get("preferred_skills") or raw.get("preferred") or [])
     fallback = _skill_list(raw.get("skills") or [])
-    if not required and not preferred:
+    if provider not in {"manual", "fixture"} and "required_skills" not in raw and description:
+        parsed = import_preview(description)
+        required, preferred = _skill_list(parsed["required"]), _skill_list(parsed["preferred"])
+    elif not required and not preferred and "required_skills" not in raw:
         required = fallback
     skills = _skill_list([*required, *preferred, *fallback])
     external_id = _text(raw.get("external_id") or raw.get("id"), 120)

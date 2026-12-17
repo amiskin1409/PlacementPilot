@@ -28,7 +28,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown): Promise
   return response.json() as Promise<T>
 }
 
-export type AIStatus = { enabled: boolean; provider: string; model: string }
+export type AIStatus = { enabled: boolean; availability?: string; provider: string; model: string }
 
 export type AIPolish = {
   provider: string
@@ -81,15 +81,13 @@ export type AILearningResponse = {
   note: string
 }
 
-// GET /api/ai/status reads server configuration only, but cache it for the
-// session so panels do not repeatedly request it.
+// Mounted panels share an in-flight availability check.
 let statusPromise: Promise<AIStatus> | null = null
 
 export function aiStatus(): Promise<AIStatus> {
   if (!statusPromise) {
-    statusPromise = request<AIStatus>('ai/status').catch((error) => {
+    statusPromise = request<AIStatus>('ai/status').finally(() => {
       statusPromise = null
-      throw error
     })
   }
   return statusPromise
@@ -110,13 +108,18 @@ export function useAIStatus() {
   }, [])
   useEffect(() => {
     let live = true
+    const onFocus = () => setAttempt(value => value + 1)
+    window.addEventListener('focus', onFocus)
     setLoading(true)
     setError('')
     aiStatus()
       .then((value) => { if (live) setStatus(value) })
       .catch((err) => { if (live) setError(err instanceof Error ? err.message : 'AI availability is unknown.') })
       .finally(() => { if (live) setLoading(false) })
-    return () => { live = false }
+    return () => {
+      live = false
+      window.removeEventListener('focus', onFocus)
+    }
   }, [attempt])
   return { status, error, loading, reload }
 }
@@ -150,15 +153,16 @@ export function learningRecommendations(analysisId: string, revision: number): P
 
 export function AIStatusBadge({ status, compact = false }: { status: AIStatus | null; compact?: boolean }) {
   if (!status) return null
+  const label = status.availability === "configured" ? "AI configured" : "AI ready"
   const detail = status.enabled
-    ? `Local AI configured (${status.provider}${status.model ? ': ' + status.model : ''})`
+    ? `AI provider configured (${status.provider}${status.model ? ': ' + status.model : ''})`
     : 'Rules-only mode. Optional local AI is off.'
   return (
     <span className={`ai-status ${status.enabled ? 'on' : 'off'}`} title={detail} role="status">
       <span className="dot" aria-hidden="true" />
       {status.enabled
-        ? (compact ? 'AI ready' : `AI ready · ${status.model || status.provider}`)
-        : (compact ? 'Rules only' : 'Rules-only mode')}
+        ? (compact ? label : `${label} · ${status.model || status.provider}`)
+        : (status.availability === 'unavailable' ? 'AI unavailable · Rules only' : compact ? 'Rules only' : 'Rules-only mode')}
     </span>
   )
 }
@@ -183,13 +187,16 @@ export function SummaryAssistant({
   const [error, setError] = useState('')
   const [applied, setApplied] = useState(false)
   const seq = useRef(0)
-  const signature = JSON.stringify(sections)
+  const signature = JSON.stringify(Object.entries(sections).filter(([section]) => section !== "summary"))
   const current = (sections.summary ?? []).map((line) => line.trim()).filter(Boolean)
 
   // Discard a pending suggestion if the résumé draft changes while it loads.
   useEffect(() => {
     seq.current += 1
     setBusy(false)
+    setSuggestion(null)
+    setDraftText('')
+    setApplied(false)
   }, [signature])
   useEffect(() => () => { seq.current += 1 }, [])
 

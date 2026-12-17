@@ -72,7 +72,9 @@ def llm_suggestions(lines: list[str], role: str) -> list[dict] | None:
 @router.get("/status")
 def status():
     config = llm.settings()
-    return {"enabled": config["enabled"], "provider": config["provider"], "model": config["model"]}
+    availability = llm.model_availability(config)
+    return {"enabled": config["enabled"] and availability != "unavailable",
+            "availability": availability, "provider": config["provider"], "model": config["model"]}
 
 
 @router.post("/polish")

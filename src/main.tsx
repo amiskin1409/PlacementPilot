@@ -528,10 +528,10 @@ function App() {
           </div>
           <div className="topbar-actions">
             <ThemeSwitch preference={themePref} onChange={setThemePref} compact />
-            <button className="quiet" onClick={() => go('Practice')}>
+            <button aria-label="Quick test" className="quiet" onClick={() => go('Practice')}>
               <Zap size={15} aria-hidden="true" /> <span>Quick test</span>
             </button>
-            <button onClick={() => go('Prepare')}>
+            <button aria-label="New target" onClick={() => go('Prepare')}>
               <Plus size={15} aria-hidden="true" /> <span>New target</span>
             </button>
           </div>

@@ -272,7 +272,7 @@ def summary_suggestion(body: SummaryRequest, u=Depends(student)):
     """Optional AI draft. It is never saved until the student approves it."""
     result = ev.summary_suggestion(body.sections)
     if not result:
-        raise HTTPException(503, "AI summary is not configured. Write your own summary or configure a provider.")
+        raise HTTPException(503, "AI summary unavailable. Retry or write your own summary.")
     return result
 
 

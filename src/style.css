@@ -2316,6 +2316,15 @@ pre {
       padding: .95rem;
     }
 
+    .topbar { gap: .4rem; padding-inline: .6rem; }
+    .topbar-actions { flex-wrap: nowrap; flex-shrink: 0; gap: .25rem; }
+    .topbar-actions > button { padding-inline: .55rem; }
+    .topbar-context small, .topbar-context strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     .topbar-actions button span {
       display: none;
     }
@@ -2443,7 +2452,7 @@ pre {
     *::after {
       animation-duration: .01ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: .01ms !important;
+      transition: none !important;
     }
   }
 /* Phase 15D.1 optional local AI integration (uses theme tokens only). */

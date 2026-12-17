@@ -40,6 +40,8 @@ From the export screen, continue to the study plan, generate a roadmap, take a t
 
 On this Windows installation, double-click **Start Placement Pilot.cmd** in the project folder. It builds the client and starts the app at <http://127.0.0.1:8010>. Keep the terminal open while using the app. Press Ctrl+C to stop it.
 
+For optional local AI, start the installed Ollama service with `ollama serve` if it is stopped. With `qwen2.5:1.5b` already installed, run `& '.\Start Placement Pilot.cmd' ollama` in PowerShell. The launcher supplies the loopback endpoint and model for this process. The standard launch uses rules when provider settings are unset. Live job refresh requires separate operator configuration in `.env.example`.
+
 Create an account with your own email and password, then follow **Prepare**: upload or paste your résumé, check the extracted sections, choose the role that fits best, and compare it with a role template or a company's placement notice. Practice library offers local timed tests (including coding), linked exercises and interview FAQs.
 
 The default SQLite file is `placement-local.db` beside this README. Back it up with the app stopped to preserve accounts and progress. The old `placement-demo.db` is separate. An explicit DATABASE_URL overrides the default.

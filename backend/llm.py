@@ -22,8 +22,10 @@ import httpx
 
 
 def settings() -> dict:
-    key = os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY")
     base = os.getenv("LLM_BASE_URL") or os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1"
+    key = os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY")
+    if safe_endpoint(base) and urlsplit(base).hostname in {"localhost", "127.0.0.1", "::1"}:
+        key = os.getenv("LLM_API_KEY")
     model = os.getenv("LLM_MODEL") or os.getenv("OPENAI_MODEL") or "gpt-4o-mini"
     enabled = bool(key or os.getenv("LLM_BASE_URL"))
     return {
@@ -54,6 +56,24 @@ def safe_endpoint(base):
                     and (url.scheme == "https" or url.scheme == "http" and url.hostname in {"localhost","127.0.0.1","::1"}))
     except ValueError:
         return False
+
+
+def model_availability(config):
+    if not config["enabled"]:
+        return "off"
+    if not safe_endpoint(config["base"]):
+        return "unavailable"
+    if urlsplit(config["base"]).hostname not in {"localhost", "127.0.0.1", "::1"}:
+        return "configured"
+    try:
+        headers = {"Authorization": "Bearer " + config["key"]} if config["key"] else {}
+        response = httpx.get(config["base"].rstrip("/") + "/models", headers=headers,
+                             timeout=2, trust_env=False, follow_redirects=False)
+        response.raise_for_status()
+        models = {model["id"] for model in response.json()["data"]}
+        return "available" if config["model"] in models else "unavailable"
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        return "unavailable"
 
 
 request_session = ContextVar("ai_request_session", default="local")
@@ -118,7 +138,8 @@ def chat_json(system: str, prompt: str, timeout: int = 20, *, task="wording",
             payload["response_format"] = response_format
         try:
             with httpx.stream("POST", config["base"].rstrip("/") + "/chat/completions", headers=headers,
-                              json=payload, timeout=min(remaining, 8), follow_redirects=False) as response:
+                              json=payload, timeout=min(remaining, 8), follow_redirects=False,
+                              trust_env=urlsplit(config["base"]).hostname not in {"localhost", "127.0.0.1", "::1"}) as response:
                 if response.status_code in {400, 404, 422} and response_format is not None:
                     # Some OpenAI-compatible servers do not implement json_schema; retry once without it.
                     response_format = None

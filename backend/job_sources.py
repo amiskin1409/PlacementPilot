@@ -70,8 +70,9 @@ def _slug(value: str) -> str:
 
 def _clean_html(value: str) -> str:
     text = html.unescape(str(value or ""))
+    text = re.sub(r"<(?:br\b[^>]*|/(?:p|li|div|h[1-6]))>", "\n", text, flags=re.I)
     text = re.sub(r"<[^>]+>", " ", text)
-    return re.sub(r"\s+", " ", text).strip()
+    return "\n".join(" ".join(line.split()) for line in text.splitlines() if line.strip())
 
 
 def _salary(low, high) -> str:
@@ -187,7 +188,8 @@ def _normalize(
         "description": description[:4000],
         "apply_url": clean_url,
         "source": source[:120],
-        "status": "open",
+        "status": item.get("status") if item.get("status") in ("closed", "expired", "withdrawn") else "open",
+        "deadline": item.get("deadline") or item.get("job_offer_expiration_datetime_utc"),
         "verified": verified,
         "verification": "provider",
         "live": True,
@@ -352,7 +354,11 @@ def fetch(role: str, role_id: str, location: str = "", limit: int = 20) -> list[
             status_code=502,
         )
     for item in items:
-        normalized = _normalize(provider, item, role_id)
+        try:
+            normalized = _normalize(provider, item, role_id)
+        except (ValueError, TypeError, AttributeError, OverflowError) as exc:
+            raise JobProviderError("Invalid job listing from provider.",
+                                   code="invalid_response", status_code=502) from exc
         if normalized:
             jobs.append(normalized)
     return jobs[:limit]

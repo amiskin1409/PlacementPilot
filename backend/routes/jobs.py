@@ -421,9 +421,10 @@ def import_job(body: ManualImport, u=Depends(student)):
     now = int(time.time())
     with engine.begin() as db:
         existing = opportunities.user_opportunities(user_rows(db, u["id"]))
-        unique, duplicates = opportunities.dedupe([candidate, *existing])
-        if duplicates and existing:
-            kept = next((job for job in existing if job["id"] == duplicates[0]["id"]), None)
+        _, duplicates = opportunities.dedupe([*existing, candidate])
+        match = next((item for item in duplicates if item["id"] == candidate["id"]), None)
+        if match:
+            kept = next((job for job in existing if job["id"] == match["kept"]), None)
             if kept:
                 return {**kept, "duplicate": True, "duplicates": duplicates}
         query(
