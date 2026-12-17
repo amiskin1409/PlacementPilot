@@ -496,6 +496,12 @@ export default function AnalysisPage({
         </div>
       </div>
 
+      <div className="tabs">
+        {tabs.map((item) => (
+          <button key={item} className={tab === item ? 'active' : 'quiet'} onClick={() => setTab(item)}>{item}</button>
+        ))}
+      </div>
+
       <details className="panel">
         <summary>Evidence-based readiness · {coverage(insight.readiness)}</summary>
         <MandatoryBreakdown groups={insight.mandatory_status} />
@@ -540,12 +546,6 @@ export default function AnalysisPage({
         <small>Correct answers are counted by topic for on-time submissions. Résumé scoring uses the reviewed document.</small>
       </details>
       <ReadinessSimulator key={id + analysis.revision} id={id} insight={insight} roles={roles} />
-
-      <div className="tabs">
-        {tabs.map((item) => (
-          <button key={item} className={tab === item ? 'active' : 'quiet'} onClick={() => setTab(item)}>{item}</button>
-        ))}
-      </div>
 
       </>}
       {tab === 'Skill gaps' && <PreparationPlan key={id + analysis.revision} id={id} revision={analysis.revision} roles={roles} role={role?.id || 'software-engineer'} skills={insight.gaps.map(r=>r.skill)} go={go} />}
@@ -703,17 +703,29 @@ export default function AnalysisPage({
             if (!data) return null
             return (
               <Panel key={group} title={group === 'format' ? 'Format and parse checks' : 'Keyword match'} eyebrow={`${data.score}%`}>
-                <div className="check-list wide">
-                  {data.checks.map((check) => (
-                    <div key={check.key} className={check.pass ? 'check-ok' : 'check-todo'}>
-                      <span aria-hidden="true">{check.pass ? '✓' : '○'}</span>
-                      <span>
-                        <strong>{check.label}</strong><br />{check.detail}
-                        {!check.pass && check.deducted_points != null && <small> · {check.deducted_points} points deducted from this group</small>}
-                        {!check.pass && check.fix ? <><br /><em>Fix: {check.fix}</em></> : null}
-                      </span>
-                    </div>
-                  ))}
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Check</th>
+                        <th>Status</th>
+                        <th>Explanation</th>
+                        <th>Deduction</th>
+                        <th>Recommended improvement</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.checks.map((check) => (
+                        <tr key={check.key}>
+                          <td><strong>{check.label}</strong></td>
+                          <td><Tag tone={check.pass ? 'good' : 'mid'}>{check.pass ? 'Pass' : 'Needs fix'}</Tag></td>
+                          <td>{check.detail}</td>
+                          <td className="tabular-nums">{!check.pass && check.deducted_points != null ? `-${check.deducted_points} pts` : '0 pts'}</td>
+                          <td>{!check.pass && check.fix ? check.fix : 'No change needed'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </Panel>
             )
@@ -938,25 +950,39 @@ export default function AnalysisPage({
             )}
           </Panel>
 
-          <Panel title="Final résumé preview">
-            <label>PDF layout <select value={template} onChange={e => setTemplate(e.target.value)}><option value="standard">Standard</option><option value="compact">Compact</option><option value="professional">Professional</option></select></label>
-            {analysis.project_blocks?.length > 1 && !omitted.includes('projects') && <fieldset><legend>Project order in PDF</legend>
-              {(projectOrder ?? analysis.project_blocks.map((_,i) => i)).map((index, position, order) => <div key={index}>
-                {analysis.project_blocks[index].title || 'Untitled project'} <button className="quiet" disabled={!position} onClick={() => {
-                  const next = [...order]
-                  next.splice(position - 1, 0, next.splice(position, 1)[0])
-                  setProjectOrder(next)
-                }}>Move up</button></div>)}</fieldset>}
-            <fieldset><legend>Include sections</legend>{Object.entries(analysis.tailored).filter(([,lines]) => lines.some(line => line.trim())).map(([name]) =>
-              <label key={name}><input type="checkbox" checked={!omitted.includes(name)} onChange={e => setOmitted(e.target.checked ? omitted.filter(n => n !== name) : [...omitted, name])} />{name}</label>)}</fieldset>
-            <article className="draft">
-              {Object.entries(analysis.tailored).filter(([name, lines]) => !omitted.includes(name) && lines.some(line => line.trim())).map(([name, lines]) => (
-                <section key={name}>{name !== 'summary' && name !== 'header' && <h3>{name}</h3>}{(name === 'projects' && projectOrder ? projectOrder.flatMap(i => analysis.project_blocks[i]?.lines ?? []) : lines).map((line, index) => <p key={index}>{line}</p>)}</section>
-              ))}
-            </article>
-            <div className="button-row">
-              <button disabled={busy} onClick={() => void download()}>Download tailored PDF</button>
-              <button className="quiet" disabled={busy} onClick={() => go('Roadmap')}>{exported === analysis.revision ? 'Continue to study plan →' : 'Open study plan'}</button>
+          <Panel title="Final résumé preview" eyebrow="APPROXIMATE DOCUMENT PREVIEW">
+            <div className="tailor-split">
+              <div className="stack-sm">
+                <label>PDF layout <select value={template} onChange={e => setTemplate(e.target.value)}><option value="standard">Standard</option><option value="compact">Compact</option><option value="professional">Professional</option></select></label>
+                <div className="tag-row" aria-label="Layout options">
+                  {(['standard', 'compact', 'professional'] as const).map((t) => (
+                    <button key={t} type="button" className={template === t ? '' : 'quiet'} onClick={() => setTemplate(t)}>
+                      {t.charAt(0).toUpperCase() + t.slice(1)}
+                    </button>
+                  ))}
+                </div>
+                {analysis.project_blocks?.length > 1 && !omitted.includes('projects') && <fieldset><legend>Project order in PDF</legend>
+                  {(projectOrder ?? analysis.project_blocks.map((_,i) => i)).map((index, position, order) => <div key={index} className="list-row">
+                    <span>{analysis.project_blocks[index].title || 'Untitled project'}</span> <button className="quiet" disabled={!position} onClick={() => {
+                      const next = [...order]
+                      next.splice(position - 1, 0, next.splice(position, 1)[0])
+                      setProjectOrder(next)
+                    }}>Move up</button></div>)}</fieldset>}
+                <fieldset><legend>Include sections</legend>{Object.entries(analysis.tailored).filter(([,lines]) => lines.some(line => line.trim())).map(([name]) =>
+                  <label key={name}><input type="checkbox" checked={!omitted.includes(name)} onChange={e => setOmitted(e.target.checked ? omitted.filter(n => n !== name) : [...omitted, name])} />{name}</label>)}</fieldset>
+                <div className="button-row">
+                  <button disabled={busy} onClick={() => void download()}>Download tailored PDF</button>
+                  <button className="quiet" disabled={busy} onClick={() => go('Roadmap')}>{exported === analysis.revision ? 'Continue to study plan →' : 'Open study plan'}</button>
+                </div>
+              </div>
+              <div className="stack-sm">
+                <p className="fine-print">Approximate text preview ({template} layout) — download the PDF for exact ReportLab typography and page breaks.</p>
+                <article className={`draft resume-sheet layout-${template}`}>
+                  {Object.entries(analysis.tailored).filter(([name, lines]) => !omitted.includes(name) && lines.some(line => line.trim())).map(([name, lines]) => (
+                    <section key={name}>{name !== 'summary' && name !== 'header' && <h3>{name}</h3>}{(name === 'projects' && projectOrder ? projectOrder.flatMap(i => analysis.project_blocks[i]?.lines ?? []) : lines).map((line, index) => <p key={index}>{line}</p>)}</section>
+                  ))}
+                </article>
+              </div>
             </div>
           </Panel>
           {exportComparison.length > 0 && <Panel title="Approved PDF comparison"><div className="table-wrap"><table><thead><tr><th>Measure</th><th>Original</th><th>Approved PDF</th></tr></thead>

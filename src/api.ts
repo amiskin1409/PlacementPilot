@@ -598,6 +598,8 @@ export type Dashboard = {
     id: string
     title: string
     role_fit: number
+    keyword_score: number | null
+    technical_readiness: number | null
     required_score: number | null
     preferred_score: number | null
     ats_score: number | null

@@ -34,7 +34,7 @@ from ..deps import owned_analysis, query, student
 
 router = APIRouter(prefix="/api", tags=["review"])
 
-REVIEW_FORMAT_VERSION = 12
+REVIEW_FORMAT_VERSION = 13
 
 CONTENT_ORDER = [
     "header", "summary", "coursework", "skills", "projects", "experience", "education", "achievements",

@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from .requirements_parser import parse_target
 from .metrics import measurements
 from .catalog import (
-    TAXONOMY_VERSION, GROUP_LABELS, affirmative, canonical, distinct, mentions, normalise_skill_names, skill_group,
+    TAXONOMY_VERSION, GROUP_LABELS, SKILLS, affirmative, canonical, distinct, mentions, normalise_skill_names, skill_group,
     skills_in, skill_identity, stack_skills,
 )
 
@@ -164,6 +164,10 @@ def resume_sections(raw):
         if line:
             line = re.sub(r"^([•·–—])(?=\w)", r"\1 ", line)
             if section == "projects":
+                title, description = project_heading(line)
+                if description:
+                    out[section].append(title)
+                    line = description
                 pair = re.split(r"\s{3,}", line, maxsplit=1)
                 if len(pair) == 2 and not BULLET.match(line) and stack_like(pair[1]):
                     out[section].extend([pair[0], "Stack: " + normalized_list(pair[1])])
@@ -174,7 +178,8 @@ def resume_sections(raw):
             previous = out[section][-1] if out[section] else ""
             continuation = (section in ("projects", "experience") and not found and previous
                             and (ACTION.search(previous) or BULLET.match(previous))
-                            and line[0].islower() and not STACK.match(line)
+                            and (line[0].islower() or (previous.endswith(",") and not project_heading(line)[0]))
+                            and not STACK.match(line)
                             and not stack_like(line) and not line.startswith(("http", "www."))
                             and not previous.endswith((".", "!", "?", ":")))
             if continuation:
@@ -199,7 +204,7 @@ def stack_like(line: str) -> bool:
 
     Résumés often put "Java, Spring Boot, React" on its own line. Treating it
     as a project title would detach the stack from the project, so require
-    every comma item to be a known skill or a short label and no action verb.
+    an identifiable technology in the list as well as short items and no action verb.
     """
     if STACK.match(line):
         return True
@@ -208,21 +213,42 @@ def stack_like(line: str) -> bool:
     if "," not in line:
         return False
     items = [part.strip(" .;") for part in line.split(",") if part.strip(" .;")]
-    return len(items) >= 2 and all(skills_in(item) or len(item.split()) <= 2 for item in items)
+    return (len(items) >= 2 and any(canonical(item) in SKILLS for item in items)
+            and all(skills_in(item) or len(item.split()) <= 2 for item in items))
+
+
+PROJECT_LABELS = {"stack", "technologies", "github", "gitlab", "repository", "repo",
+                  "portfolio", "link", "demo", "website", "code", "source code"}
+
+
+def project_heading(line):
+    """Read a display title without changing stored line indices used by approvals."""
+    name = re.sub(r"^\(?\d+[.)]\s+", "", line.strip())
+    if not name or BULLET.match(name) or STACK.match(name) or re.match(r"(?:https?://|www\.|[\w.-]+\.[a-z]{2,}(?:/|$))", name, re.I):
+        return "", ""
+    label = name.partition(":")[0].casefold()
+    if ":" in name and (label in PROJECT_LABELS or any(label in group for group in PROJECT_FIELDS.values())):
+        return "", ""
+    parts = re.split(r"\s+[-–—]\s+|:\s+", name, maxsplit=1)
+    description = ""
+    if len(parts) == 2 and (ACTION.search(parts[1]) or parts[1].endswith(".") or len(parts[1].split()) >= 5
+                            or re.match(r"(?:an?|the)\s", parts[1], re.I)):
+        name, description = parts
+    if "|" in name and re.search(r"\b(?:19|20)\d{2}\b", name):
+        return name, description
+    if (len(name.split()) > 10 or name.endswith((".", ";", ":")) or "," in name or ACTION.search(name)
+            or stack_like(name) or re.match(r"(?:I|We|This|The system|It|and|with|using)\b", name, re.I)
+            or re.search(r"\b(?:was|were|provides|handles|supports|allows|enables)\b", name, re.I)):
+        return "", ""
+    return name, description
 
 
 def project_blocks(lines):
     blocks = []
     for line in lines:
-        is_title = (len(line.split()) <= 10 and not line.endswith((".", ";"))
-                    and not ACTION.search(line) and not stack_like(line)
-                    and not BULLET.match(line) and not line.startswith("http"))
-        if "|" in line and re.search(r"\b(?:19|20)\d{2}\b", line) and not BULLET.match(line):
-            is_title = True
-        if ":" in line and line.partition(":")[0].lower() in {label for labels in PROJECT_FIELDS.values() for label in labels}:
-            is_title = False
-        if not blocks or is_title:
-            blocks.append({"title": line if is_title else "", "lines": []})
+        title, _ = project_heading(line)
+        if not blocks or title:
+            blocks.append({"title": title, "lines": []})
         blocks[-1]["lines"].append(line)
     return blocks
 
@@ -251,14 +277,18 @@ def technologies(line: str) -> list[str]:
         for item in re.split(r"[,;|]|\s+and\s+", line, flags=re.I):
             value = item.strip(" .")
             if value:
-                found.extend(skills_in(value) or [value])
+                found.extend(skills_in(value) or ([canonical(value)] if canonical(value) in SKILLS else []))
         return distinct(found)
     return skills_in(line)
 
 
-def has_portfolio_url(text: str) -> bool:
-    pattern = (r"(?<![\w@./-])(?:https?://|www\.|(?=(?:github\.com|gitlab\.com|"
-               r"linkedin\.com|behance\.net|leetcode\.com)/))[^\s<>]+")
+CODE_HOSTS = {"github.com", "gitlab.com", "bitbucket.org"}
+SERVICE_PATHS = {"login", "signup", "settings", "features", "explore", "topics", "search",
+                 "pricing", "marketplace", "about", "help", "users", "dashboard", "site"}
+
+
+def profile_links(text):
+    pattern = r"(?<![\w@./-])(?:https?://|www\.|(?=(?:[\w-]+\.)+[a-z]{2,}\b))[^\s<>]+"
     for candidate in re.finditer(pattern, text, re.I):
         url = candidate.group().rstrip(".,);]")
         try:
@@ -269,24 +299,31 @@ def has_portfolio_url(text: str) -> bool:
         except ValueError:
             continue
         path = parts.path.strip("/")
-        if host == "linkedin.com":
+        if host in CODE_HOSTS:
+            owner, separator, _ = path.partition("/")
+            if owner.lower() not in SERVICE_PATHS and re.fullmatch(r"[\w-]+(?:/[\w.%-]+)*", path):
+                yield url, "repository" if separator else "profile"
+        elif host == "linkedin.com":
             if re.fullmatch(r"in/[\w%-]+", path):
-                return True
-        elif host in {"github.com", "gitlab.com", "behance.net", "leetcode.com"}:
+                yield url, "profile"
+        elif host in {"behance.net", "leetcode.com"}:
             if re.fullmatch(r"[\w-]+(?:/[\w./%-]+)?", path):
-                return True
+                yield url, "profile"
         elif re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,}", host) and (
             host.endswith((".github.io", ".gitlab.io")) or
-            re.search(r"(?:portfolio|personal website)\s*[:|-]?\s*$", text[:candidate.start()], re.I)
+            re.search(r"\b(?:portfolio|personal website)[ \t]*[:|-]?[ \t]*$", text[:candidate.start()], re.I)
         ):
-            return True
-    return False
+            yield url, "portfolio"
+
+
+def has_portfolio_url(text: str) -> bool:
+    return any(profile_links(text))
 
 
 def describe_project(block):
     lines = block["lines"]
     urls = [url.rstrip(".,)") for line in lines for url in re.findall(r"https?://[^\s<>]+", line)]
-    repositories = [url for url in urls if re.match(r"https?://(?:www\.)?(?:github|gitlab)\.com/", url, re.I)]
+    repositories = [url for line in lines for url, kind in profile_links(line) if kind == "repository"]
     details = {key: [line for line in lines if line.partition(":")[0].strip().lower() in labels
                      and ":" in line] for key, labels in PROJECT_FIELDS.items()}
     return {
@@ -307,8 +344,7 @@ def _evidence_level(best: dict, block: dict | None) -> int:
         return 0
     if best["points"] >= 1:
         if measurements(best["excerpt"] or "") or (block and any(
-                re.search(r"https?://(?:www\.)?(?:github|gitlab)\.com/[\w-]+/[\w.-]+", line, re.I)
-                for line in block["lines"])):
+                kind == "repository" for line in block["lines"] for _, kind in profile_links(line))):
             return 4
         return 3
     if best["source"] in ("projects", "experience", "education", "achievements"):
@@ -458,19 +494,29 @@ def has_coaching_placeholder(sections):
 def version(s, items=None):
     sections = {k: list(v) for k, v in s["sections"].items()}
     approved = set(s.get("approved", []))
-    for item in (items if items is not None else proposals(s)):
+    items = list(items if items is not None else proposals(s))
+    source_blocks = project_blocks(sections.get("projects", []))
+    edited = sections.get("projects", [])
+    for item in items:
+        if item["key"] in approved and item["key"].startswith("bullet:"):
+            index = int(item["key"].split(":")[1])
+            if 0 <= index < len(edited) and edited[index] == item["before"]:
+                edited[index] = item["after"]
+    for item in items:
         if item["key"] not in approved:
             continue
         key, suffix = item["key"].split(":", 1)
-        if key in ("order", "dedupe"):
+        if item["key"] == "order:projects":
+            blocks = []
+            start = 0
+            for block in source_blocks:
+                end = start + len(block["lines"])
+                blocks.append(edited[start:end])
+                start = end
+            sections["projects"] = [line for index in item["indices"] for line in blocks[index]]
+        elif key in ("order", "dedupe"):
             sections[suffix] = item["after"].splitlines()
-        elif key == "bullet":
-            # Match by text so an approved project reorder cannot apply the
-            # edit to the wrong line.
-            target = sections.setdefault("projects", [])
-            if item["before"] in target:
-                target[target.index(item["before"])] = item["after"]
-        else:
+        elif key != "bullet":
             sections.setdefault("confirmed evidence", []).append(item["after"])
     return sections
 

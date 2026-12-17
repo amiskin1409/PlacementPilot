@@ -40,7 +40,8 @@ export default function PracticePage({ roleId, onFinished, go, topic }: { topic:
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const [sections, setSections] = useState<string[]>(['aptitude', 'core', 'technical', 'debugging', 'coding'])
+  const [preferredSections, setSections] = useState<string[]>(['aptitude', 'core', 'technical', 'debugging', 'coding'])
+  const sections = preferredSections.filter(section => (meta?.counts[section] ?? 0) > 0)
   const [perSection, setPerSection] = useState(5)
   const [duration, setDuration] = useState(20)
   const [kind, setKind] = useState('')
@@ -395,6 +396,8 @@ export default function PracticePage({ roleId, onFinished, go, topic }: { topic:
                   <button
                     key={question.id}
                     className={`nav-dot ${questionIndex === index ? 'current' : ''} ${answers[question.id] !== undefined ? 'answered' : ''}`}
+                    aria-current={questionIndex === index ? 'step' : undefined}
+                    aria-label={`Question ${questionIndex + 1}, ${answers[question.id] !== undefined ? 'answered' : 'unanswered'}`}
                     onClick={() => setIndex(questionIndex)}
                   >{questionIndex + 1}</button>
                 ))}

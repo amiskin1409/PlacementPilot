@@ -61,6 +61,7 @@ export default function InterviewPage({
   const [scheduled, setScheduled] = useState('')
   const [interviewer, setInterviewer] = useState('')
   const [checked, setChecked] = useState<Record<string, boolean>>({})
+  const [qTab, setQTab] = useState<'behavioural' | 'technical' | 'resume'>('behavioural')
   const [drill, setDrill] = useState(0)
   const [left, setLeft] = useState(60)
   const [running, setRunning] = useState(false)
@@ -163,8 +164,7 @@ export default function InterviewPage({
           <div>
             <p className="eyebrow">PARTNER PLATFORM</p>
             <h2>incruit.online</h2>
-            <p>Book a live demo interview with a real interviewer. The session happens on their platform, not inside PlacementPilot.</p>
-            <p className="fine-print">{data.platform_note}</p>
+            <p className="muted">{data.platform_note || 'Book a live demo interview with a real interviewer on incruit.online.'}</p>
             <div className="button-row">
               <a className="button" href={data.platform} target="_blank" rel="noreferrer">Open incruit.online ↗</a>
             </div>
@@ -226,55 +226,63 @@ export default function InterviewPage({
         <p className="fine-print">Answer aloud: situation, action, result. If you run out of time, restart and tighten the story.</p>
       </Panel>
 
-      <Panel title="Question bank" eyebrow="BEHAVIOURAL · ROLE · RÉSUMÉ">
+      <Panel title="Question bank" eyebrow="BEHAVIOURAL · TECHNICAL · RÉSUMÉ">
         <p className="fine-print">
           Résumé questions use only projects and skills found in your reviewed résumé.
           {' '}{data.ai.note}
           {' '}{data.ai.used ? 'The optional provider re-ranked this local list.' : 'Deterministic order is in use.'}
         </p>
-        <div className="grid-2">
-          <section>
-            <h4>Behavioural ({data.behavioural.length})</h4>
-            <ol className="questions">
-              {data.behavioural.map((item) => (
-                <li key={item.question}>
-                  {item.question}
-                  {item.guidance && <small className="fine-print"> · {item.guidance}</small>}
-                </li>
-              ))}
-            </ol>
-          </section>
-          <section>
-            <h4>Role-specific ({data.role_specific.length})</h4>
-            <ol className="questions">
-              {data.role_specific.map((item) => (
-                <li key={item.question}>
-                  {item.question}
-                  {item.skill && <Tag tone="info">{item.skill}</Tag>}
-                  {item.followup && <small className="fine-print"> · Follow-up: {item.followup}</small>}
-                </li>
-              ))}
-            </ol>
-          </section>
+        <div className="tabs" role="tablist" aria-label="Question categories">
+          <button type="button" role="tab" aria-selected={qTab === 'behavioural'} className={qTab === 'behavioural' ? 'active' : 'quiet'} onClick={() => setQTab('behavioural')}>
+            Behavioural ({data.behavioural.length})
+          </button>
+          <button type="button" role="tab" aria-selected={qTab === 'technical'} className={qTab === 'technical' ? 'active' : 'quiet'} onClick={() => setQTab('technical')}>
+            Technical ({data.role_specific.length})
+          </button>
+          <button type="button" role="tab" aria-selected={qTab === 'resume'} className={qTab === 'resume' ? 'active' : 'quiet'} onClick={() => setQTab('resume')}>
+            From your résumé ({data.resume_based.length})
+          </button>
         </div>
-        {data.resume_based.length > 0 && (
-          <>
-            <h4>From your résumé ({data.resume_based.filter((item) => item.kind === 'resume').length})</h4>
+        {qTab === 'behavioural' && (
+          <ol className="questions">
+            {data.behavioural.map((item) => (
+              <li key={item.question}>
+                {item.question}
+                {item.guidance && <small className="fine-print"> · {item.guidance}</small>}
+              </li>
+            ))}
+          </ol>
+        )}
+        {qTab === 'technical' && (
+          <ol className="questions">
+            {data.role_specific.map((item) => (
+              <li key={item.question}>
+                {item.question}{' '}
+                {item.skill && <Tag tone="info">{item.skill}</Tag>}
+                {item.followup && <small className="fine-print"> · Follow-up: {item.followup}</small>}
+              </li>
+            ))}
+          </ol>
+        )}
+        {qTab === 'resume' && (
+          data.resume_based.length > 0 ? (
             <ol className="questions">
               {data.resume_based.map((item) => (
                 <li key={item.question}>
-                  {item.question}
+                  {item.question}{' '}
                   {item.project && <Tag>{item.project}</Tag>}
                   {item.kind === 'gap' && <Tag tone="low">gap</Tag>}
                 </li>
               ))}
             </ol>
-          </>
+          ) : (
+            <p className="muted">Save your résumé in Prepare to generate project-specific interview questions.</p>
+          )
         )}
       </Panel>
 
       <Panel title="Your mock interviews" eyebrow="SCHEDULE & FEEDBACK">
-        <div className="form-grid">
+        <div className="form-grid form-grid-end">
           <label><span>Date</span><input type="date" value={scheduled} onChange={(event) => setScheduled(event.target.value)} /></label>
           <label><span>Interviewer (optional)</span><input value={interviewer} onChange={(event) => setInterviewer(event.target.value)} placeholder="Name or platform" /></label>
           <button disabled={busy} onClick={() => void addSession()}>Add planned session</button>

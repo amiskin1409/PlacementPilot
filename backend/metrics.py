@@ -4,7 +4,8 @@ import re
 NUMBER = r"\d+(?:,\d{3})*(?:\.\d+)?"
 DURATION = rf"(?:{NUMBER}|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:seconds?|minutes?|hours?|days?)"
 METRIC = re.compile(
-    rf"\b(?:{NUMBER})\s+(?:concurrent\s+)?(?:users?|requests?|documents?|records?|transactions?|tests?)\b"
+    rf"\b(?:{NUMBER})\+?\s+(?:concurrent\s+)?(?:users?|requests?|documents?|records?|transactions?|tests?)\b"
+    rf"(?:/(?:sec|min|hr|second|minute|hour)s?\b)?"
     rf"|\b(?:reduced|improved|increased|cut|achieved|saved|lowered|raised)\b[^.;\n]{{0,65}}?\b{NUMBER}\s*%"
     rf"|\b(?:saved|generated|increased revenue by|reduced costs? by)\s+(?:USD|INR|[$₹])\s*{NUMBER}"
     rf"|\bfrom\s+{DURATION}\s+to\s+{DURATION}\b"

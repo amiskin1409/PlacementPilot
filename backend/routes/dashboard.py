@@ -1,5 +1,6 @@
 """One endpoint that powers the student readiness dashboard."""
 import json
+import re
 from datetime import date
 
 from fastapi import APIRouter, Depends
@@ -19,6 +20,19 @@ def filled(lines) -> bool:
     return any(str(line).strip() for line in (lines or []))
 
 
+def two_concrete_projects(lines):
+    claims_by_title = {}
+    for block in evidence.project_blocks(lines):
+        claims = claims_by_title.setdefault(block["title"].casefold(), set())
+        for line in block["lines"]:
+            _, description = evidence.project_heading(line)
+            claim = description or evidence.BULLET.sub("", line)
+            if evidence.concrete(claim):
+                claims.add(" ".join(re.findall(r"\w+", claim.casefold())))
+    groups = [claims for claims in claims_by_title.values() if claims]
+    return any(first - second and second - first for i, first in enumerate(groups) for second in groups[i + 1:])
+
+
 def completeness(profile: dict) -> dict:
     sections = profile.get("sections", {}) or {}
     raw = profile.get("raw", "") or ""
@@ -29,8 +43,7 @@ def completeness(profile: dict) -> dict:
         {"label": "Skills section", "pass": filled(sections.get("skills"))},
         {"label": "Projects or experience", "pass": filled(projects) or filled(sections.get("experience"))},
         {"label": "Portfolio or code link", "pass": evidence.has_portfolio_url(match.reviewed_text(profile))},
-        {"label": "Two concrete projects", "pass": len({block["title"].casefold() for block in evidence.project_blocks(projects)
-             if any(evidence.concrete(line) for line in block["lines"])}) >= 2},
+        {"label": "Two concrete projects", "pass": two_concrete_projects(projects)},
     ]
     passed = sum(1 for check in checks if check["pass"])
     return {"percent": round(100 * passed / len(checks)), "checks": checks}
@@ -108,6 +121,8 @@ def dashboard(u=Depends(student)):
                 "required_score": insight["required_score"],
                 "preferred_score": insight["preferred_score"],
                 "ats_score": insight["ats"]["target_estimate"],
+                "keyword_score": insight["ats"]["keyword_score"],
+                "technical_readiness": insight["readiness"],
                 "gaps": [gap["skill"] for gap in insight["gaps"][:4]],
                 "next_actions": insight["next_actions"][:3],
             }
@@ -194,7 +209,7 @@ def dashboard(u=Depends(student)):
         actions.append(f"Create a tailored analysis for {target}.")
     elif analyses[0]["gaps"]:
         actions.append("Close the biggest gaps: " + ", ".join(analyses[0]["gaps"][:3]) + ".")
-    if best_attempt == 0:
+    if not attempt_rows:
         actions.append("Take your first timed mock test.")
     if not plan:
         actions.append("Generate a study roadmap from your latest analysis.")

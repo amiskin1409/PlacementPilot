@@ -195,6 +195,7 @@ def project_plan(project_lines, rows, required: list[str], preferred: list[str])
     proposed = [entry["title"] for entry in ordered]
     return {
         "lines": lines,
+        "indices": [entry["index"] for entry in ordered],
         "original": original,
         "proposed": proposed,
         "moves": moves,
@@ -325,6 +326,7 @@ def extra_proposals(snapshot: dict, rows=None, required=None, preferred=None) ->
             "evidence": "; ".join(move["evidence"][0] for move in moves if move["evidence"]),
             "kind": "order",
             "section": "projects",
+            "indices": plan["projects"]["indices"],
         })
     if (plan["sections"].get("skills", []) != plan["skills"]["lines"]):
         reasons = []

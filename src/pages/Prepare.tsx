@@ -489,11 +489,26 @@ export default function PreparePage({
                 {best && (
                   <div className="best-fit">
                     <Ring score={best.readiness} size={88} caption="readiness" />
-                    <div>
-                      <p className="eyebrow">HIGHEST EVIDENCE-BASED READINESS</p>
-                      <h3>{best.name}</h3>
-                      <p className="muted">{best.band} · Required keywords {best.required_score ?? '—'}% · Target-specific ATS estimate {best.ats_score}%</p>
+                    <div className="stack-sm">
+                      <div>
+                        <p className="eyebrow">HIGHEST EVIDENCE-BASED READINESS</p>
+                        <h3>{best.name}</h3>
+                        <p className="muted">{best.band} · Required keywords {best.required_score ?? '—'}% · Target-specific ATS estimate {best.ats_score}%</p>
+                      </div>
                       <p className="fine-print">{best.explanation}</p>
+                      <div className="tag-row">
+                        {best.mandatory_status.demonstrated.length > 0 && (
+                          <span className="pill good">Demonstrated: {best.mandatory_status.demonstrated.join(', ')}</span>
+                        )}
+                        {(best.mandatory_status.associated.length + best.mandatory_status.academic_or_listed.length + best.mandatory_status.verify.length) > 0 && (
+                          <span className="pill mid">
+                            Verify: {[...best.mandatory_status.associated, ...best.mandatory_status.academic_or_listed, ...best.mandatory_status.verify].join(', ')}
+                          </span>
+                        )}
+                        {best.mandatory_status.missing.length > 0 && (
+                          <span className="pill low">Missing: {best.mandatory_status.missing.join(', ')}</span>
+                        )}
+                      </div>
                       <details><summary>How readiness is calculated</summary><ul>
                         {best.breakdown.map(part => <li key={part.label}>{part.label} · {part.score}% with {(part.weight * 100).toFixed(1)}% weight</li>)}
                       </ul></details>
@@ -501,6 +516,28 @@ export default function PreparePage({
                         The target-specific ATS estimate averages these two scores. Readiness measures résumé evidence for this role.</p>
                     </div>
                     <button disabled={busy} onClick={() => useRole(best.id)}>Use {best.name} →</button>
+                  </div>
+                )}
+                {fit.roles.filter(item => item.id !== best?.id).length > 0 && (
+                  <div className="stack-sm">
+                    <p className="eyebrow">TOP ALTERNATIVE CAREERS</p>
+                    <div className="grid-3">
+                      {fit.roles.filter(item => item.id !== best?.id).slice(0, 3).map(item => (
+                        <article className="alt-fit-card" key={item.id}>
+                          <div className="fit-card-head">
+                            <strong>{item.name}</strong>
+                            <span className={`pill ${fitTone(item.readiness)}`}>{item.readiness}%</span>
+                          </div>
+                          <Bar value={item.readiness} label="Evidence readiness" />
+                          <p className="fine-print">
+                            Keywords {item.keyword_score}% · ATS {item.ats_score}% · {item.band}
+                          </p>
+                          <button className="quiet" disabled={busy} onClick={() => useRole(item.id)}>
+                            {item.id === roleId ? 'Selected' : 'Compare role'}
+                          </button>
+                        </article>
+                      ))}
+                    </div>
                   </div>
                 )}
                 {fit.recommendations && <details className="role-options">

@@ -259,7 +259,8 @@ export default function JobsPage({
       <ErrorNote error={error} />
       {(note || busy) && <p className="status">{busy ? 'Refreshing matches…' : note}</p>}
 
-      <Panel title="Search preferences" eyebrow="LOCATION · MODE · STAGE">
+      <details className="panel">
+        <summary>Search preferences (location, mode, stage)</summary>
         <div className="form-grid">
           <label><span>Preferred locations (comma separated)</span>
             <input value={prefLocations} placeholder="Bengaluru, Pune" onChange={(event) => setPrefLocations(event.target.value)} />
@@ -284,90 +285,99 @@ export default function JobsPage({
           </label>)}
           <label className="check inline"><input type="checkbox" checked={prefRemote} onChange={(event) => setPrefRemote(event.target.checked)} />Include remote</label>
         </div>
-        <div className="button-row">
+        <div className="button-row" style={{ marginTop: '.65rem' }}>
           <button disabled={busy} onClick={() => void savePreferences()}>Save preferences</button>
           {prefs && <small>Remote included: {prefs.include_remote ? 'yes' : 'no'} · locations {prefs.locations.length || 'any'}</small>}
         </div>
-      </Panel>
+      </details>
 
-      <Panel className="filters">
-        <label className="search"><span>Search</span><input value={q} placeholder="Company, role or skill" onChange={(event) => setQ(event.target.value)} /></label>
-        <label><span>Role</span>
-          <select value={role} onChange={(event) => setRole(event.target.value)}>
-            <option value="">All roles</option>
-            {roles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>
-        <label><span>Location</span>
-          <select value={location} onChange={(event) => filterLocation(event.target.value)}>
-            <option value="">Anywhere</option>
-            {(data?.filters.locations ?? []).map((item) => <option key={item}>{item}</option>)}
-          </select>
-        </label>
-        <label><span>Work mode</span>
-          <select value={workMode} onChange={(event) => setWorkMode(event.target.value)}>
-            <option value="">Any</option>
-            {(data?.filters.work_modes ?? MODES).map((item) => <option key={item} value={item}>{item}</option>)}
-          </select>
-        </label>
-        <label><span>Stage</span>
-          <select value={employment} onChange={(event) => setEmployment(event.target.value)}>
-            <option value="">Any</option>
-            {(data?.filters.employment_types ?? EMPLOYMENT).map((item) => <option key={item} value={item}>{item}</option>)}
-          </select>
-        </label>
-        <label><span>Experience</span>
-          <select value={experience} onChange={(event) => setExperience(event.target.value)}>
-            <option value="">Any</option>
-            {(data?.filters.experience ?? []).map((item) => <option key={item}>{item}</option>)}
-          </select>
-        </label>
-        <label><span>Minimum match</span>
-          <select value={minMatch} onChange={(event) => setMinMatch(Number(event.target.value))}>
-            <option value={0}>Any</option>
-            <option value={40}>40%+</option>
-            <option value={60}>60%+</option>
-            <option value={80}>80%+</option>
-          </select>
-        </label>
-        <label><span>Deadline</span>
-          <select value={deadlineDays} onChange={(event) => setDeadlineDays(Number(event.target.value))}>
-            <option value={0}>Any</option>
-            <option value={7}>Next 7 days</option>
-            <option value={30}>Next 30 days</option>
-          </select>
-        </label>
-        <label><span>Sort</span>
-          <select value={sort} onChange={(event) => setSort(event.target.value)}>
-            <option value="recommend">Best match</option>
-            <option value="deadline">Deadline</option>
-            <option value="fit">Skill fit</option>
-            <option value="new">Newest</option>
-            <option value="company">Company</option>
-          </select>
-        </label>
-        <label className="check inline"><input type="checkbox" checked={savedOnly} onChange={(event) => setSavedOnly(event.target.checked)} />Saved only</label>
-        <label className="check inline"><input type="checkbox" checked={mine} onChange={(event) => setMine(event.target.checked)} />My imports</label>
-        <label className="check inline"><input type="checkbox" checked={remote} onChange={(event) => setRemote(event.target.checked)} />Remote only</label>
-        <label
-          className="check inline"
-          title={
-            data?.live.enabled
-              ? 'Merge licensed live listings with the curated set.'
-              : 'Set JOBS_PROVIDER and JOBS_API_KEY to enable live listings.'
-          }
-        >
-          <input
-            type="checkbox"
-            checked={includeLive}
-            disabled={!data?.live.enabled}
-            onChange={(event) => setIncludeLive(event.target.checked)}
-          />
-          Include live jobs
-        </label>
-        {data?.live.enabled && (
-          <button className="quiet" disabled={busy} onClick={() => void refreshLive()}>Refresh live</button>
-        )}
+      <Panel className="stack-sm">
+        <div className="filters">
+          <label className="search"><span>Search</span><input value={q} placeholder="Company, role or skill" onChange={(event) => setQ(event.target.value)} /></label>
+          <label><span>Role</span>
+            <select value={role} onChange={(event) => setRole(event.target.value)}>
+              <option value="">All roles</option>
+              {roles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
+          <label><span>Sort</span>
+            <select value={sort} onChange={(event) => setSort(event.target.value)}>
+              <option value="recommend">Best match</option>
+              <option value="deadline">Deadline</option>
+              <option value="fit">Skill fit</option>
+              <option value="new">Newest</option>
+              <option value="company">Company</option>
+            </select>
+          </label>
+          <label className="check inline"><input type="checkbox" checked={savedOnly} onChange={(event) => setSavedOnly(event.target.checked)} />Saved only</label>
+          <label className="check inline"><input type="checkbox" checked={mine} onChange={(event) => setMine(event.target.checked)} />My imports</label>
+        </div>
+        <details className="advanced-filters">
+          <summary>Advanced filters</summary>
+          <div className="form-grid" style={{ marginTop: '.6rem' }}>
+            <label><span>Location</span>
+              <select value={location} onChange={(event) => filterLocation(event.target.value)}>
+                <option value="">Anywhere</option>
+                {(data?.filters.locations ?? []).map((item) => <option key={item}>{item}</option>)}
+              </select>
+            </label>
+            <label><span>Work mode</span>
+              <select value={workMode} onChange={(event) => setWorkMode(event.target.value)}>
+                <option value="">Any</option>
+                {(data?.filters.work_modes ?? MODES).map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </label>
+            <label><span>Stage</span>
+              <select value={employment} onChange={(event) => setEmployment(event.target.value)}>
+                <option value="">Any</option>
+                {(data?.filters.employment_types ?? EMPLOYMENT).map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </label>
+            <label><span>Experience</span>
+              <select value={experience} onChange={(event) => setExperience(event.target.value)}>
+                <option value="">Any</option>
+                {(data?.filters.experience ?? []).map((item) => <option key={item}>{item}</option>)}
+              </select>
+            </label>
+            <label><span>Minimum match</span>
+              <select value={minMatch} onChange={(event) => setMinMatch(Number(event.target.value))}>
+                <option value={0}>Any</option>
+                <option value={40}>40%+</option>
+                <option value={60}>60%+</option>
+                <option value={80}>80%+</option>
+              </select>
+            </label>
+            <label><span>Deadline</span>
+              <select value={deadlineDays} onChange={(event) => setDeadlineDays(Number(event.target.value))}>
+                <option value={0}>Any</option>
+                <option value={7}>Next 7 days</option>
+                <option value={30}>Next 30 days</option>
+              </select>
+            </label>
+          </div>
+          <div className="tag-row" style={{ marginTop: '.65rem' }}>
+            <label className="check inline"><input type="checkbox" checked={remote} onChange={(event) => setRemote(event.target.checked)} />Remote only</label>
+            <label
+              className="check inline"
+              title={
+                data?.live.enabled
+                  ? 'Merge licensed live listings with the curated set.'
+                  : 'Set JOBS_PROVIDER and JOBS_API_KEY to enable live listings.'
+              }
+            >
+              <input
+                type="checkbox"
+                checked={includeLive}
+                disabled={!data?.live.enabled}
+                onChange={(event) => setIncludeLive(event.target.checked)}
+              />
+              Include live jobs
+            </label>
+            {data?.live.enabled && (
+              <button className="quiet" disabled={busy} onClick={() => void refreshLive()}>Refresh live</button>
+            )}
+          </div>
+        </details>
       </Panel>
 
       <Panel
@@ -465,24 +475,29 @@ export default function JobsPage({
                     {job.live && job.posted && <Tag>Posted {when(new Date(job.posted).getTime() / 1000)}</Tag>}
                   </div>
                   <p className="muted">{job.description}</p>
-                  <p className="fine-print">
-                    Required alignment {job.match.required_alignment ?? 'not stated'}% ·
-                    {' '}Preferred alignment {job.match.preferred_alignment ?? 'not stated'}% ·
-                    {' '}Evidence readiness {job.match.readiness ?? 'not calculated'}%
-                  </p>
-                  <p className="fine-print">
-                    Location {job.match.location_match} · Stage {job.match.employment_match} ·
-                    {' '}Eligibility {job.match.eligibility.status}
-                  </p>
-                  {job.match.eligibility.reasons[0] && <p className="fine-print">{job.match.eligibility.reasons[0]}</p>}
                   <div className="skill-groups">
                     {job.match.matched.length > 0 && <p><strong>Proven:</strong> {job.match.matched.map((skill) => <Tag key={skill} tone="good">{skill}</Tag>)}</p>}
-                    {job.match.partial.length > 0 && <p><strong>Partial:</strong> {job.match.partial.map((skill) => <Tag key={skill} tone="mid">{skill}</Tag>)}</p>}
-                    {job.match.partial_required.length > 0 && <p><strong>Verify proficiency:</strong> {job.match.partial_required.join(", ")}</p>}
                     {job.match.missing_required.length > 0 && <p><strong>Missing required:</strong> {job.match.missing_required.map((skill) => <Tag key={skill} tone="low">{skill}</Tag>)}</p>}
-                    {job.match.missing_preferred.length > 0 && <p><strong>Missing preferred:</strong> {job.match.missing_preferred.map((skill) => <Tag key={skill} tone="mid">{skill}</Tag>)}</p>}
                   </div>
-                  <p className="fine-print">Suitability is an evidence estimate, not a hiring probability.</p>
+                  <details>
+                    <summary>Match &amp; eligibility details</summary>
+                    <div className="stack-sm">
+                      <p className="fine-print">
+                        Required alignment {job.match.required_alignment ?? 'not stated'}% ·
+                        {' '}Preferred alignment {job.match.preferred_alignment ?? 'not stated'}% ·
+                        {' '}Evidence readiness {job.match.readiness ?? 'not calculated'}%
+                      </p>
+                      <p className="fine-print">
+                        Location {job.match.location_match} · Stage {job.match.employment_match} ·
+                        {' '}Eligibility {job.match.eligibility.status}
+                      </p>
+                      {job.match.eligibility.reasons[0] && <p className="fine-print">{job.match.eligibility.reasons[0]}</p>}
+                      {job.match.partial.length > 0 && <p><strong>Partial:</strong> {job.match.partial.map((skill) => <Tag key={skill} tone="mid">{skill}</Tag>)}</p>}
+                      {job.match.partial_required.length > 0 && <p><strong>Verify proficiency:</strong> {job.match.partial_required.join(", ")}</p>}
+                      {job.match.missing_preferred.length > 0 && <p><strong>Missing preferred:</strong> {job.match.missing_preferred.map((skill) => <Tag key={skill} tone="mid">{skill}</Tag>)}</p>}
+                      <p className="fine-print">Suitability is an evidence estimate, not a hiring probability.</p>
+                    </div>
+                  </details>
                   <div className="button-row job-actions">
                     {job.apply_url && <a className="button" href={job.apply_url} target="_blank" rel="noreferrer">{job.live ? 'Open listing' : 'Company careers'} ↗</a>}
                     <button className="quiet" disabled={busy} onClick={() => void analyze(job)}>Analyze job</button>

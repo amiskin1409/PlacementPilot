@@ -3,6 +3,7 @@ import os
 import socket
 import tempfile
 import threading
+from datetime import date, timedelta
 from time import perf_counter
 from urllib.parse import urlsplit
 from collections import Counter, defaultdict
@@ -11,6 +12,8 @@ from pathlib import Path
 
 import uvicorn
 from playwright.sync_api import sync_playwright
+
+from . import browser_css
 
 
 def phase4_journey(page):
@@ -46,6 +49,7 @@ def phase4_journey(page):
     page.get_by_role("button", name="ATS", exact=True).click()
     page.get_by_role("heading", name="ATS-style checklist · 58%").wait_for()
     page.get_by_role("button", name="Skill gaps", exact=True).click()
+    browser_css.check_preparation(page)
     page.get_by_label("Study hours", exact=True).fill("5")
     page.get_by_label("Available study days").fill("7")
     page.get_by_label("Compare from career").select_option("backend-developer")
@@ -84,12 +88,18 @@ def phase4_journey(page):
     page.get_by_role("heading",name="Configure your test").wait_for()
     nav.get_by_role("button",name="Analysis").click()
     page.get_by_role("button",name="Skill gaps",exact=True).click()
-    page.get_by_role("button",name="Calculate preparation strategy").click()
+    calculate = page.get_by_role("button", name="Calculate preparation strategy")
+    calculate.click(trial=True)
+    page.route("**/preparation", browser_css.long_project_title, times=1)
+    calculate.click()
     page.get_by_role("heading",name="Preparation strategy",exact=True).wait_for()
-    for width in (1280, 390):
-        page.set_viewport_size({"width":width,"height":800})
-        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-    page.set_viewport_size({"width":1280,"height":820})
+    project = page.locator(".preparation-plan summary").filter(has_text=browser_css.LONG_PROJECT)
+    for theme in browser_css.themes(page):
+        for width in (1280, 390):
+            page.set_viewport_size({"width": width, "height": 800})
+            assert project.evaluate("el => el.scrollWidth <= el.clientWidth"), (theme, width)
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.set_viewport_size({"width": 1280, "height": 820})
     page.get_by_label("Study hours", exact=True).fill("0")
     assert page.get_by_role("heading", name="Preparation strategy", exact=True).count() == 0
     page.get_by_role("button", name="Calculate preparation strategy").click()
@@ -204,22 +214,25 @@ def phase4_journey(page):
     job.get_by_role("button",name="In tracker").click()
     page.get_by_label("Filter company").fill("Synthetic Lab")
     card = page.locator("article.app-card").filter(has_text="Synthetic Lab")
+    browser_css.check_drag(page, card)
     card.get_by_text("Schedule and résumé").click()
-    card.get_by_label("Interview date").fill("2028-05-12")
+    interview_date = (date.today() + timedelta(days=7)).isoformat()
+    card.get_by_label("Interview date").fill(interview_date)
     card.get_by_label("Approved résumé").select_option(index=1)
     card.get_by_role("button",name="Save application details").click()
     card.get_by_role("link",name="Download associated résumé").wait_for()
     card.get_by_role("button",name="Open target preparation").click()
     page.get_by_role("heading",name="Learning activities").wait_for()
+    page.route("**/api/practice/meta?*", browser_css.unavailable_section, times=1)
     nav.get_by_role("button",name="Practice library").click()
+    browser_css.check_picker(page)
     page.get_by_label("Assessment type").select_option("quantitative")
     page.get_by_label("Questions",exact=True).fill("2")
     page.get_by_role("button",name="Start timed test").click()
-    with page.expect_response(lambda r: r.url.endswith("/answers")) as saved:
-        page.get_by_role("radio").first.check()
-    assert saved.value.ok
+    browser_css.check_active_test(page)
     page.get_by_role("button",name="Submit now").click()
     page.get_by_role("heading",name="Topic breakdown").wait_for()
+    browser_css.check_results(page)
 
     # Exercise the real optional-polish UI with a synthetic reviewed statement.
     analysis_url = "/api/analyses/" + aid
@@ -243,10 +256,20 @@ def phase4_journey(page):
     assert source not in page.request.get("/api/workspace").json()["profile"]["sections"]["projects"]
 
 
-    nav.get_by_role("button", name="Dashboard").click()
+    with page.expect_response(lambda r: urlsplit(r.url).path == "/api/dashboard") as dashboard_response:
+        nav.get_by_role("button", name="Dashboard").click()
+    dashboard = dashboard_response.value.json()
+    assert any(event["company"] == "Synthetic Lab" and event["next_date"] == interview_date
+               for event in dashboard["applications"]["upcoming"]), dashboard["applications"]
     schedule = page.locator("section.panel").filter(has=page.get_by_role("heading", name="Next up"))
-    schedule.get_by_text("Synthetic Lab · Synthetic Java trainee", exact=True).wait_for()
-    schedule.get_by_text("2028-05-12", exact=False).wait_for()
+    event = schedule.locator(".list-row").filter(has=page.get_by_text("Synthetic Lab · Synthetic Java trainee", exact=True))
+    event.get_by_text(interview_date, exact=True).wait_for()
+    page.get_by_role("button", name="Active target: Phase 4 Java vacancy", exact=True).wait_for()
+    milestones = page.get_by_role("list", name="Preparation milestones")
+    assert "complete" in milestones.get_by_text("Generate roadmap").inner_text()
+    assert "complete" in milestones.get_by_text("Submit practice test").inner_text()
+    assert dashboard["roadmap"]["progress"]["done"] < dashboard["roadmap"]["progress"]["total"]
+    page.get_by_text("Roadmap generated ·", exact=False).wait_for()
 
 
 def run():
@@ -369,6 +392,7 @@ def run():
                     page.get_by_text("Evidence by project").wait_for()
                     page.get_by_role("button", name="Live interview", exact=False).click()
                     page.get_by_text("Practice a written answer").click()
+                    browser_css.check_buttons_and_badges(page)
                     page.get_by_label("Your answer").fill("During a project I built a Python service for 200 users.")
                     page.get_by_role("button", name="Check answer structure").click()
                     page.get_by_text("Context, Action, Outcome", exact=False).wait_for()
