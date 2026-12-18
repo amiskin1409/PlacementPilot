@@ -1,5 +1,27 @@
 # Deployment Guide
 
+## Hosted preview
+
+For a private staging deployment, build the root Dockerfile and route HTTPS to port 8010.
+Use a single application process and set these variables in the host's secret settings.
+
+- `PLACEMENTPILOT_HOSTED=true` enables the landing page at /.
+- `COOKIE_SECURE=true` requires a secure connection for the session cookie.
+- `DATABASE_URL` must use the `postgresql+psycopg://` scheme. Use a dedicated staging database, provider TLS settings and a user with permission to run migrations. Back up existing data before upgrading.
+- Leave `LLM_BASE_URL` empty for rules-only operation.
+
+Local launches keep the app at /. Open /welcome.html to preview the landing page locally.
+The sample runs entirely in the page. The workspace stores data on the server.
+Feedback opens a public GitHub issue editor. Verify Issues is enabled before launch.
+
+### Staging checks
+
+1. Check /api/health returns HTTP 200 and ok=true. Check / shows the landing page and the three sample roles work on mobile and desktop.
+2. Use Get started free with synthetic data. Sign out, use Sign in, and verify the workspace survives a restart. Verify a second account cannot see the first account's data.
+3. Verify HTTPS redirection, secure cookies, proxy address handling, rate limits, data deletion and restore procedures. Review all local-only privacy wording and publish an accurate data policy before accepting real résumés.
+4. To roll back, restore the last working image and its compatible database backup. Turning hosted mode off only changes routing and configuration checks. It does not restrict network access.
+
+
 ## Docker & Server Deployment
 
 *Source: `DEPLOYMENT_GUIDE.md`*

@@ -127,7 +127,11 @@ function Auth({
   themePreference: ThemePreference
   onThemeChange: (next: ThemePreference) => void
 }) {
-  const [register, setRegister] = useState(() => !localStorage.getItem('pp_returning'))
+  const [register, setRegister] = useState(() => {
+    const mode = new URLSearchParams(window.location.search).get('mode')
+    if (mode === 'register' || mode === 'login') return mode === 'register'
+    return !localStorage.getItem('pp_returning')
+  })
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -162,7 +166,7 @@ function Auth({
           <h1>Your placement<br />workspace.</h1>
           <p>
             Start with one master résumé, compare against real role requirements, track skill evidence,
-            and prepare with timed mock tests—all locally on your machine.
+            and prepare with timed mock tests.
           </p>
           <ul className="auth-points">
             <li>Evidence-backed ATS &amp; skill-gap breakdown</li>
@@ -177,8 +181,8 @@ function Auth({
         <h2>{register ? 'Create your account' : 'Welcome back'}</h2>
         <p className="muted auth-sub">
           {register
-            ? 'Register a private local workspace to save your résumé, targets, and progress.'
-            : 'Sign in to continue your saved preparation plan and applications.'}
+            ? 'This server stores your résumé, targets and progress. Use sample data when exploring a hosted demo.'
+            : 'Sign in to continue your preparation. Your workspace is stored on this server.'}
         </p>
         <label>
           <span>Email</span>
