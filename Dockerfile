@@ -16,6 +16,8 @@ COPY requirements.txt requirements.lock.txt ./
 RUN pip install --no-cache-dir -r requirements.lock.txt
 COPY backend ./backend
 COPY --from=client /app/dist ./dist
+RUN useradd --create-home --shell /bin/sh appuser && chown -R appuser:appuser /app
+USER appuser
 EXPOSE 8010
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/api/health', timeout=3)"
