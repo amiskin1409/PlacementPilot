@@ -1,0 +1,15 @@
+Sneha Nair
+Kochi, India | sneha.demo@example.invalid
+
+SUMMARY
+Mechanical Engineering undergraduate transitioning into data analytics and backend software engineering.
+
+EDUCATION
+B.Tech in Mechanical Engineering, NIT Calicut, Graduating May 2026, CGPA 8.3/10
+
+SKILLS
+Python, Pandas, SQL, Power BI, Git, MATLAB
+
+PROJECTS
+Stock Market Analytics Dashboard
+- Built a Python Pandas and SQL pipeline with interactive Power BI dashboards.

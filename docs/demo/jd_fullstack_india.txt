@@ -1,0 +1,13 @@
+Full Stack Developer - Fresher / Early Career
+Location: Hyderabad, India
+Compensation: INR 10 - 14 LPA
+
+Eligibility:
+- B.Tech / B.E. 2026 graduates.
+- Freshers welcome.
+
+Required Skills:
+- React, TypeScript or JavaScript, Node.js or FastAPI, SQL, Git.
+
+Preferred Qualifications:
+- Docker, PostgreSQL.

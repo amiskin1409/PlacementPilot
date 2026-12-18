@@ -1,7 +1,0 @@
-# Phase 9 mock assessment and interview QA
-
-Completed and verified locally across backend/assessment.py, backend/interview_prep.py, backend/routes/practice.py, the interview routes and the Practice and Interview screens. The catalogue supports aptitude and technical sets, role/topic/difficulty selection, per-topic grading, attempt history and evidence-grounded interview prompts. Answer keys and explanations are returned after submission. Code practice never executes student code on the application server.
-
-The old implementation recorded a late flag but still graded answers newly supplied after the deadline. The browser now saves selections while the attempt is open. The server checks ownership, question membership, option range, attempt status and the deadline. Late submission grades the selections already received. A second submission returns the first completed result. In the two-question expiry regression only the pre-deadline answer earned credit, although both correct answers were sent after expiry.
-
-All nine Phase 9 regressions passed. Browser automation opened practice from a roadmap, submitted a quantitative test and displayed the topic breakdown. The earlier interview leg submitted a written practice answer and displayed structural feedback. Timing enforcement requires successful delivery to the server. Offline or disconnected edits can be lost at expiry. The tests used local fixtures and offline interview guidance.

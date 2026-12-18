@@ -1,0 +1,12 @@
+Rohan Verma
+Pune, India | rohan.demo@example.invalid
+
+EDUCATION
+B.Tech in Information Technology, State Engineering College, Graduating 2026, CGPA 7.4/10
+
+SKILLS
+Java, SQL, HTML, CSS, Git, Docker
+
+PROJECTS
+Student Management System
+- Built a Java console and SQLite application for course registration.
