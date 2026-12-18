@@ -17,7 +17,7 @@ from urllib.parse import urlsplit, urlunsplit
 from . import match
 from .catalog import canonical, jobs as fixture_jobs, resources as resource_catalog, role as role_pack
 
-EMPLOYMENT_TYPES = ("internship", "graduate", "fresher", "entry-level", "full-time", "unknown")
+EMPLOYMENT_TYPES = ("internship", "graduate", "fresher", "entry-level", "full-time", "part-time", "contract", "unknown")
 WORK_MODES = ("remote", "hybrid", "onsite", "unknown")
 LISTING_STATUSES = ("open", "closed", "expired", "withdrawn", "unknown")
 VERIFICATIONS = ("synthetic", "user-imported", "provider")
@@ -28,6 +28,8 @@ EMPLOYMENT_LABELS = {
     "fresher": "Fresher",
     "entry-level": "Entry level",
     "full-time": "Full time",
+    "part-time": "Part time",
+    "contract": "Contract",
     "unknown": "Not specified",
 }
 
@@ -39,6 +41,9 @@ LOCATION_ALIASES = {
     "madras": "Chennai",
     "calcutta": "Kolkata",
     "gurgaon": "Gurugram",
+    "mysore": "Mysuru",
+    "mangalore": "Mangaluru",
+    "cochin": "Kochi",
     "new delhi": "Delhi",
     "delhi ncr": "Delhi",
     "ncr": "Delhi",
@@ -49,7 +54,7 @@ _LOCATION_ALIAS_RE = re.compile(
 )
 
 _INDIA_REMOTE_RE = re.compile(
-    r"\b(?:india|pan[- ]india|anywhere in india|bengaluru|mumbai|delhi|hyderabad|pune|chennai|kolkata|gurugram|noida)\b",
+    r"\b(?:india|pan[- ]india|anywhere in india|bengaluru|mumbai|delhi|hyderabad|pune|chennai|kolkata|gurugram|noida|kochi|mysuru|mangaluru)\b",
     re.IGNORECASE,
 )
 _NON_INDIA_REMOTE_RE = re.compile(
@@ -189,6 +194,10 @@ def _employment_type(raw: dict) -> str:
             return "fresher"
         if explicit in {"entry", "entry level", "junior"}:
             return "entry-level"
+        if "part" in explicit:
+            return "part-time"
+        if "contract" in explicit or "temporary" in explicit:
+            return "contract"
         if "full" in explicit:
             return "full-time"
     title_text = " ".join(_text(raw.get(key), 200) for key in ("role", "title")).casefold()

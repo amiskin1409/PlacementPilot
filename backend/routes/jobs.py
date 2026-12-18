@@ -125,8 +125,10 @@ def live_status(db) -> dict:
 
 
 def cached_live(db, owner: str) -> list[dict]:
-    cutoff = int(time.time()) - job_sources.config()["ttl_hours"] * 3600
-    rows = query(db, "SELECT payload FROM imported_jobs WHERE fetched >= :cutoff OR id IN "
+    ttl_seconds = job_sources.config()["ttl_hours"] * 3600
+    now = int(time.time())
+    cutoff = now - ttl_seconds
+    rows = query(db, "SELECT payload, fetched FROM imported_jobs WHERE fetched >= :cutoff OR id IN "
                      "(SELECT job FROM saved_jobs WHERE student=:owner) ORDER BY fetched DESC",
                  cutoff=cutoff, owner=owner).all()
     items = []
@@ -135,9 +137,13 @@ def cached_live(db, owner: str) -> list[dict]:
             payload = json.loads(row[0])
         except (TypeError, ValueError):
             continue
-        items.append(opportunities.normalise(
+        fetched_ts = int(row[1]) if row[1] else None
+        norm = opportunities.normalise(
             payload, provider=payload.get("provider") or "live", synthetic=False,
-        ))
+        )
+        norm["fetched"] = fetched_ts
+        norm["is_stale"] = bool(fetched_ts and (now - fetched_ts) > ttl_seconds)
+        items.append(norm)
     return items
 
 
@@ -270,6 +276,7 @@ def list_jobs(
     mine: bool = False,
     sort: str = "recommend",
     live: bool = False,
+    source_kind: str = "",
     include_synthetic: bool = True,
     include_closed: bool = False,
     u=Depends(student),
@@ -281,10 +288,22 @@ def list_jobs(
         preferences = preferences_for(db, u["id"])
         source = source_items(db, u["id"], live, saved_only, today)
         live_info = live_status(db)
+    kind_filter = source_kind.strip().casefold()
+    show_closed = include_closed or saved_only or kind_filter == "expired"
     source = [job for job in source if (not saved_only or job["id"] in saved)
               and (not mine or job["provider"] == "manual")
               and (include_synthetic or not job["synthetic"])
-              and (include_closed or saved_only or opportunities.is_active(job))]
+              and (show_closed or opportunities.is_active(job))]
+    if kind_filter == "live":
+        source = [job for job in source if job.get("live") and not job.get("is_stale")]
+    elif kind_filter == "cached":
+        source = [job for job in source if job.get("live")]
+    elif kind_filter == "sample":
+        source = [job for job in source if job.get("synthetic")]
+    elif kind_filter == "imported":
+        source = [job for job in source if job.get("provider") == "manual"]
+    elif kind_filter == "expired":
+        source = [job for job in source if not opportunities.is_active(job)]
     source.sort(key=lambda job: (job["id"] not in saved, job["synthetic"]))
     source, duplicates = opportunities.dedupe(source)
     role_cache: dict = {}
@@ -466,8 +485,17 @@ def refresh_live(body: RefreshRequest, u=Depends(student)):
     pack = role_pack(body.role_id)
     if not pack:
         raise HTTPException(404, "Unknown role.")
+    cfg = job_sources.config()
     try:
-        jobs = job_sources.fetch(pack["name"], body.role_id, body.location)
+        if len(cfg["providers"]) > 1:
+            result = job_sources.fetch_with_status(pack["name"], body.role_id, body.location)
+            jobs = result["jobs"]
+            providers_ok = result["providers"]
+            errors = result["errors"]
+        else:
+            jobs = job_sources.fetch(pack["name"], body.role_id, body.location)
+            providers_ok = cfg["providers"]
+            errors = []
     except job_sources.JobProviderError as exc:
         raise HTTPException(exc.status_code, str(exc)) from None
     now = int(time.time())
@@ -486,7 +514,9 @@ def refresh_live(body: RefreshRequest, u=Depends(student)):
         "fetched": len(jobs),
         "jobs": jobs,
         "last_refreshed": now,
-        "provider": job_sources.config()["provider"],
+        "provider": cfg["provider"],
+        "providers": providers_ok,
+        "errors": errors,
     }
 
 

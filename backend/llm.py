@@ -68,7 +68,7 @@ def model_availability(config):
     try:
         headers = {"Authorization": "Bearer " + config["key"]} if config["key"] else {}
         response = httpx.get(config["base"].rstrip("/") + "/models", headers=headers,
-                             timeout=2, trust_env=False, follow_redirects=False)
+                             timeout=8, trust_env=False, follow_redirects=False)
         response.raise_for_status()
         models = {model["id"] for model in response.json()["data"]}
         return "available" if config["model"] in models else "unavailable"
