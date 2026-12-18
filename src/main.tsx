@@ -25,9 +25,11 @@ import {
   Zap,
 } from 'lucide-react'
 import type { Role, Workspace } from './api'
-import { api } from './api'
+import { api, clearApiCache } from './api'
+import { invalidateAIStatus } from './ai'
 import { Empty } from './components'
 import { useTheme, type ThemePreference } from './theme'
+import { AIStatusBadge, useAIStatus } from './ai'
 import './style.css'
 import AnalysisPage from './pages/Analysis'
 import DashboardPage from './pages/Dashboard'
@@ -233,6 +235,7 @@ function Auth({
 
 function App() {
   const { preference: themePref, setPreference: setThemePref } = useTheme()
+  const { status: aiStatus } = useAIStatus()
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const [roles, setRoles] = useState<Role[]>([])
   const [practiceTopic, setPracticeTopic] = useState('')
@@ -255,7 +258,10 @@ function App() {
   const content = useRef<HTMLElement>(null)
   const lastPage = useRef<Page | null>(null)
 
-  const bump = useCallback(() => setRefresh((value) => value + 1), [])
+  const bump = useCallback(() => {
+    clearApiCache()
+    setRefresh((value) => value + 1)
+  }, [])
 
   const loadRoles = useCallback(async () => {
     const list = await api<Role[]>('roles')
@@ -382,6 +388,8 @@ function App() {
   }
 
   function resetSession() {
+    clearApiCache()
+    invalidateAIStatus()
     setDeletionPassword('')
     setDeletionError('')
     setError('')
@@ -462,6 +470,7 @@ function App() {
         <div className="sidebar-foot">
           {!sidebarCollapsed && (
             <>
+              <AIStatusBadge status={aiStatus} compact />
               <label className="role-picker">
                 <span>Default role</span>
                 <select value={roleId} onChange={(event) => changeRole(event.target.value)}>
@@ -525,10 +534,10 @@ function App() {
           </div>
           <div className="topbar-actions">
             <ThemeSwitch preference={themePref} onChange={setThemePref} compact />
-            <button className="quiet" onClick={() => go('Practice')}>
+            <button aria-label="Quick test" className="quiet" onClick={() => go('Practice')}>
               <Zap size={15} aria-hidden="true" /> <span>Quick test</span>
             </button>
-            <button onClick={() => go('Prepare')}>
+            <button aria-label="New target" onClick={() => go('Prepare')}>
               <Plus size={15} aria-hidden="true" /> <span>New target</span>
             </button>
           </div>
@@ -589,7 +598,7 @@ function App() {
             )}
             {page === 'Practice' && <PracticePage topic={practiceTopic} roleId={roleId} onFinished={bump} go={go} />}
             {page === 'Interview' && (
-              <InterviewPage go={go} role={role} roles={roles} onRoleChange={changeRole} onChanged={bump} />
+              <InterviewPage go={go} role={role} roles={roles} onRoleChange={changeRole} onChanged={bump} analysisId={analysisId} />
             )}
             {page === 'Jobs' && <JobsPage roles={roles} roleId={roleId} go={go} onTracked={bump} openAnalysis={openAnalysis} />}
             {page === 'Tracker' && <TrackerPage prepare={(id) => openAnalysis(id, 'Roadmap')} go={go} onChanged={bump} />}

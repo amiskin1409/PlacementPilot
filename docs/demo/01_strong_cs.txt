@@ -1,0 +1,24 @@
+Aarav Kulkarni
+Bengaluru, India | aarav.demo@example.invalid | +91 9876543210 | github.com/aarav-demo
+
+SUMMARY
+Final-year B.Tech Computer Science student focused on Python backend APIs and React web applications.
+
+EDUCATION
+B.Tech in Computer Science and Engineering, ABC Institute of Technology, Graduating May 2026, CGPA 8.6/10
+No active backlogs.
+
+SKILLS
+Python, FastAPI, SQL, PostgreSQL, Docker, Redis, React, Git, REST APIs
+
+EXPERIENCE
+Backend Engineering Intern, Acme FinTech (May 2025 - July 2025)
+- Built payment reconciliation microservices in Python, FastAPI, and PostgreSQL, reducing batch latency by 28%.
+
+PROJECTS
+Portfolio Management Platform
+- Built a FastAPI and PostgreSQL backend serving 200 users with Redis caching.
+- Containerized services with Docker and wrote 35 pytest integration tests.
+
+ACHIEVEMENTS
+Finalist, Smart India Hackathon 2025

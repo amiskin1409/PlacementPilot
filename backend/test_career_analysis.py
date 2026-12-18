@@ -73,7 +73,19 @@ class CareerAnalysisTests(unittest.TestCase):
             provider.return_value = {"suggestions": [{"clause": 0, "skill": "NimbusWidget"},
                                                      {"clause": 0, "skill": "Rust"},
                                                      {"clause": 9, "skill": "customer"}]}
-            self.assertEqual(suggest_requirements(body, {})["suggestions"], [{"clause": clause, "skill": "NimbusWidget"}])
+            result = suggest_requirements(body, {})
+            # NimbusWidget is not in the catalogue, so it stays uncertain for review
+            # rather than being offered as an automatically addable skill.
+            self.assertEqual(result["suggestions"], [])
+            self.assertEqual(result["uncertain"][0]["span"], "NimbusWidget")
+            self.assertEqual(result["uncertain"][0]["clause"], clause)
+            # A known catalogue alias is mapped to its canonical name and id.
+            provider.return_value = {"suggestions": [{"clause": 0, "skill": "k8s"}]}
+            mapped = suggest_requirements(RequirementReview(clauses=["Deploy services on k8s."]), {})
+            self.assertEqual(mapped["suggestions"], [{
+                "clause": "Deploy services on k8s.", "skill": "Kubernetes", "span": "k8s",
+                "canonical": "Kubernetes", "canonical_id": "kubernetes",
+            }])
 
     def test_failed_sqlite_migration_preserves_existing_data_and_can_retry(self):
         import tempfile

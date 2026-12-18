@@ -1,0 +1,15 @@
+Software Engineer (Backend) - 2026 Graduate
+Location: Bengaluru, India (Hybrid)
+Compensation: INR 12 - 16 LPA
+
+Eligibility:
+- Bachelor's degree in Computer Science or related field (2026 graduates).
+- Minimum CGPA 7.0/10, no active backlogs.
+- 0-1 years of experience.
+
+Required Skills:
+- Python, SQL, PostgreSQL, REST APIs, FastAPI, Git.
+
+Preferred Qualifications:
+- Redis, React.
+- Docker is not required for entry-level candidates.

@@ -8,10 +8,10 @@ from .catalog import canonical, distinct, skills_in
 REQUIRED = r"required|mandatory|essential|must[- ]have"
 PREFERRED = r"preferred|desirable|optional|nice[- ]to[- ]have|good[- ]to[- ]have|(?:an? )?added advantage|a (?:plus|bonus)"
 FIELD = re.compile(
-    rf"^(?:(?P<preferred>{PREFERRED})(?: skills| qualifications| requirements)?|"
-    rf"(?P<required>{REQUIRED})(?: skills| qualifications| requirements)?|"
+    rf"^(?:(?P<preferred>{PREFERRED})(?: technical| core)?(?: skills| qualifications| requirements)?|"
+    rf"(?P<required>{REQUIRED})(?: technical| core)?(?: skills| qualifications| requirements)?|"
     r"(?P<requirements>requirements|minimum qualifications|basic qualifications)|"
-    r"(?P<responsibilities>responsibilities|duties)|(?P<eligibility>eligibility|qualifications?)|"
+    r"(?P<responsibilities>responsibilities|duties)|(?P<eligibility>eligibility|qualifications?|education)|"
     r"(?P<deadlines>deadline|closing date|apply by))\b\s*[:–—-]?\s*", re.I)
 ENDING = re.compile(rf"\s+(?:(?:is|are|would be)\s+)?(?P<marker>{PREFERRED}|{REQUIRED})[.!]?\s*$", re.I)
 WAIVED = re.compile(r"\b(?:not (?:required|necessary|mandatory)|no need for|(?:do|does) not require|need not|without requiring|no (?:prior |previous )?(?:[\w+#.-]+ ){0,4}experience (?:is )?(?:required|necessary))\b", re.I)
@@ -89,48 +89,56 @@ def listed_terms(text, explicit, review):
     if re.search(r"\band/or\b", text, re.I) or (re.search(r"[()]", text) and re.search(r"\bor\b", text, re.I)):
         review.append(text.strip())
         return []
-    if re.search(r"\bor\b[^,]+,", text, re.I):
+    comma_parts = [part.strip() for part in text.split(",") if part.strip()]
+    is_long_skill_list = len(comma_parts) >= 5 and not re.search(r",\s+or\b", text, re.I)
+    if not is_long_skill_list and re.search(r"\bor\b[^,]+,", text, re.I):
         review.append(text.strip())
         return []
     either = re.fullmatch(r"(.+?)\s+with\s+(?:either\s+)?(.+?\s+or\s+.+)", text, re.I)
     if either:
         return listed_terms(either[1], explicit, review) + listed_terms(either[2], explicit, review)
     text = re.sub(r"^either\s+", "", text, flags=re.I)
-    if re.search(r"\band\b.*\bor\b", text, re.I):
+    if not is_long_skill_list and re.search(r"\band\b.*\bor\b", text, re.I):
         review.append(text.strip())
         return []
     result = []
-    for clause in re.split(r"[•]|\s+and\s+", text, flags=re.I):
-        terms = []
-        for item in re.split(r",|\s+or\s+", clause, flags=re.I):
-            if not item or WAIVED.search(item):
-                continue
-            term = clean_term(item)
-            if not term:
-                continue
-            names = skills_in(term)
-            if names:
-                terms.extend(names)
-                # Keep unfamiliar product names occurring beside a known skill in prose.
-                for token in re.findall(r"\b(?:[A-Z][a-z0-9]+){2,}[A-Za-z0-9]*\b", term):
-                    if not skills_in(token):
-                        terms.append(token)
-                if explicit and len(term.split()) > 4 and canonical(term) not in names:
-                    review.append(item.strip())
-            elif explicit:
-                # Preserve an unfamiliar requirement instead of dropping it.
-                # Reject sentence fragments so prose does not become a skill.
-                words = term.split()
-                if (any(char.isalpha() for char in term) and len(words) <= 4
-                        and not re.match(r"^(?:our|your|their|the|this|that|a|an|his|her|its)\b", term, re.I)
-                        and not re.search(
-                            r"\b(?:is|are|be|have|has|will|can|should|must|know|knows|use|uses|used)\b",
-                            term, re.I)):
-                    terms.append(canonical(term))
-                else:
-                    review.append(item.strip())
-        if terms:
-            result.extend([" or ".join(distinct(terms))] if re.search(r"\s+or\s+", clause, re.I) else terms)
+    outer_segments = re.split(r"[•]|,", text) if is_long_skill_list else [text]
+    for segment in outer_segments:
+        if is_long_skill_list and re.search(r"\band\b.*\bor\b", segment, re.I):
+            review.append(segment.strip())
+            continue
+        for clause in re.split(r"[•]|\s+and\s+", segment, flags=re.I):
+            terms = []
+            inner_pattern = r"\s+or\s+" if is_long_skill_list else r",|\s+or\s+"
+            for item in re.split(inner_pattern, clause, flags=re.I):
+                if not item or WAIVED.search(item):
+                    continue
+                term = clean_term(item)
+                if not term:
+                    continue
+                names = skills_in(term)
+                if names:
+                    terms.extend(names)
+                    # Keep unfamiliar product names occurring beside a known skill in prose.
+                    for token in re.findall(r"\b(?:[A-Z][a-z0-9]+){2,}[A-Za-z0-9]*\b", term):
+                        if not skills_in(token):
+                            terms.append(token)
+                    if explicit and len(term.split()) > 4 and canonical(term) not in names:
+                        review.append(item.strip())
+                elif explicit:
+                    # Preserve an unfamiliar requirement instead of dropping it.
+                    # Reject sentence fragments so prose does not become a skill.
+                    words = term.split()
+                    if (any(char.isalpha() for char in term) and len(words) <= 4
+                            and not re.match(r"^(?:our|your|their|the|this|that|a|an|his|her|its)\b", term, re.I)
+                            and not re.search(
+                                r"\b(?:is|are|be|have|has|will|can|should|must|know|knows|use|uses|used)\b",
+                                term, re.I)):
+                        terms.append(canonical(term))
+                    else:
+                        review.append(item.strip())
+            if terms:
+                result.extend([" or ".join(distinct(terms))] if re.search(r"\s+or\s+", clause, re.I) else terms)
     return result
 
 

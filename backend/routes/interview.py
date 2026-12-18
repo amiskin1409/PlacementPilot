@@ -17,7 +17,7 @@ from .. import llm, evidence, interview_prep, interview_rubrics
 from ..metrics import measurements
 from ..catalog import role as role_pack
 from ..db import engine
-from ..deps import query, student
+from ..deps import owned_analysis, query, student
 
 router = APIRouter(prefix="/api", tags=["interview"])
 PLATFORM = os.getenv("INTERVIEW_PLATFORM_URL", "https://www.incruit.online/")
@@ -117,6 +117,20 @@ class DrillAnswer(BaseModel):
     role: str = Field(default="software-engineer", max_length=80)
     question: str = Field(default="", max_length=500)
     answer: str = Field(min_length=10, max_length=4000)
+    analysis_id: str | None = Field(default=None, max_length=64)
+
+
+def reviewed_target_skills(analysis_id: str | None, owner: str) -> list[str]:
+    """Optional reviewed target requirements for coaching relevance only."""
+    if not analysis_id:
+        return []
+    with engine.connect() as db:
+        snapshot, _ = owned_analysis(db, analysis_id, owner)
+    target = snapshot.get("target") or {}
+    return list(dict.fromkeys(
+        name for group in ("required", "preferred") for name in target.get(group, [])
+        if isinstance(name, str) and name.strip()
+    ))[:12]
 
 
 @router.post("/interview/feedback")
@@ -134,6 +148,7 @@ def drill_feedback(body: DrillAnswer, u=Depends(student)):
     pack = role_pack(body.role)
     if not pack:
         raise HTTPException(422, "Unknown role.")
+    target_skills = reviewed_target_skills(body.analysis_id, u["id"])
     rubric = interview_rubrics.feedback(body.question, answer, pack)
     if rubric:
         with engine.begin() as db:
@@ -149,12 +164,34 @@ def drill_feedback(body: DrillAnswer, u=Depends(student)):
         hints.append(rubric["followup"])
     else:
         hints.append("Connect one specific decision in your answer to the question and explain how you checked it.")
+    # Link missing answer elements to reviewed target requirements. This only adds
+    # coaching pointers; deterministic signals and scoring above are unchanged.
+    missing = [label for label, present, _ in signals if not present]
+    relevant = []
+    if target_skills:
+        for skill in target_skills:
+            if (rubric and skill == rubric["skill"]) or re.search(
+                r"(?<!\w)" + re.escape(skill) + r"(?!\w)", body.question, re.I
+            ):
+                relevant.append(skill)
+        if not relevant:
+            # Generic interview questions still use the reviewed target for role relevance.
+            relevant = target_skills[:3]
+    if missing and relevant:
+        hints.append(
+            "Your answer is missing " + ", ".join(missing) + ". Connect it to reviewed "
+            "target requirements such as " + ", ".join(relevant[:3]) + "."
+        )
     hints = list(dict.fromkeys(hints))
     provider = "rules"
     if llm.settings()["enabled"] and len(hints) > 1:
         # Send coaching choices only. The student's answer and résumé stay local.
-        result = llm.chat_json("Select one next coaching step. Return JSON with edits containing one integer index.",
-                               json.dumps(hints), task="feedback")
+        result = llm.chat_json(
+            "Select exactly one next coaching step from the supplied local hint descriptors. "
+            "You may only choose one zero-based integer index from the list. "
+            "Return JSON {\"edits\":[index]} and never write new advice, claims or facts.",
+            json.dumps([{"index": index, "hint": hint} for index, hint in enumerate(hints)]),
+            task="feedback", schema=llm.IndexChoices.model_json_schema())
         try:
             selected = llm.IndexChoices.model_validate(result).edits
         except ValueError:
@@ -168,6 +205,7 @@ def drill_feedback(body: DrillAnswer, u=Depends(student)):
     ):
         caution = "Accuracy alone can hide rare-class errors. Inspect precision and recall on a representative split."
     return {"provider":provider, "rubric":rubric,
+            "target": {"skills": target_skills, "reviewed": bool(target_skills)},
             "technical": caution or ("Compare your reasoning with these reference concepts. Term matches alone cannot establish correctness."
                           if rubric else "Technical correctness requires a question-specific reference or human review."),
             "relevance": ("Your answer mentions a reference concept." if rubric and rubric["mentioned"] else

@@ -113,6 +113,44 @@ def verified_answers(results, section="technical"):
     return counts
 
 
+class RoleCompareRequest(BaseModel):
+    role_ids: list[str] = Field(min_length=1, max_length=3)
+
+
+@router.post("/profile/compare-roles")
+def compare_roles(body: RoleCompareRequest, u=Depends(student)):
+    profile = json.loads(u["profile"] or "{}")
+    if not profile:
+        raise HTTPException(422, "Save the master résumé first.")
+    unique_ids = list(dict.fromkeys(r.strip() for r in body.role_ids if r.strip()))[:3]
+    if not unique_ids:
+        raise HTTPException(422, "Select at least one role.")
+    comparisons = []
+    for rid in unique_ids:
+        pack = role_pack(rid)
+        if not pack:
+            raise HTTPException(404, f"Unknown role: {rid}")
+        fit_data = match.role_fit(profile, rid)
+        snapshot = match.profile_snapshot(profile)
+        snapshot["target"] = {"required": pack["required"], "preferred": pack["preferred"]}
+        prep = preparation.prepare(snapshot, preparation.Preferences(), {})
+        primary_hours = prep["plans"][0]["hours"] if prep.get("plans") else 0
+        comparisons.append({
+            "id": rid,
+            "name": pack["name"],
+            "readiness": fit_data.get("readiness", 0),
+            "fit": fit_data.get("fit", 0),
+            "demonstrated": fit_data.get("demonstrated", []),
+            "verify": fit_data.get("verify", []),
+            "missing": fit_data.get("missing", []),
+            "prep_hours": primary_hours,
+        })
+    base_demo = set(comparisons[0]["demonstrated"]) if comparisons else set()
+    for item in comparisons:
+        item["transferable"] = sorted(base_demo & set(item["demonstrated"]))
+    return {"roles": comparisons}
+
+
 @router.get("/profile/recommend-role")
 def recommend_role(u=Depends(student)):
     profile = json.loads(u["profile"])

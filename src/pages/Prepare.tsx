@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Analysis, Fields, ProfileDetails, Role, RoleFit, RoleFitList, Workspace } from '../api'
 import { api } from '../api'
 import { MandatoryBreakdown, JourneySteps, Bar, ErrorNote, FieldEditor, Panel, Ring } from '../components'
+import { AIStatusBadge, SummaryAssistant, aiMessage, requirementReview, useAIStatus, type AIRequirementReview } from '../ai'
 
 function template(pack: Role): { title: string; notice: string } {
   return {
@@ -19,10 +20,9 @@ function fitTone(score: number) {
   return score >= 80 ? 'good' : score >= 60 ? 'mid' : 'low'
 }
 
-type RequirementHints = { mode: 'offline' | 'fallback' | 'hybrid'; suggestions: {clause: string; skill: string}[] }
-
 function ReviewClauses({ fields, change }: {fields: Fields; change: (fields: Fields) => void}) {
-  const [hints, setHints] = useState<RequirementHints | null>(null)
+  const { status: ai, loading: aiLoading } = useAIStatus()
+  const [hints, setHints] = useState<AIRequirementReview | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const clauses = (fields.review || []).filter(line => line.trim() && line.length <= 500).slice(0, 12)
@@ -30,25 +30,43 @@ function ReviewClauses({ fields, change }: {fields: Fields; change: (fields: Fie
     setPending(true)
     setError('')
     try {
-      setHints(await api<RequirementHints>('ai/requirements', 'POST', {clauses}))
+      setHints(await requirementReview(clauses))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not review the clauses.')
+      setError(aiMessage(err, 'Could not review the clauses.'))
     } finally { setPending(false) }
   }
-  return <div>
+  const ready = ai ? ai.enabled : true
+  return <div className="stack-sm">
     <p>The review field contains wording that needs your interpretation. Add the relevant skills to Required or Preferred before comparing.</p>
-    {clauses.length > 0 && <button className="quiet" disabled={pending} onClick={() => void interpret()}>
-      {pending ? 'Checking clauses…' : 'Send review clauses to configured AI'}</button>}
+    <div className="ai-row">
+      <AIStatusBadge status={ai} />
+      {clauses.length > 0 && <button className="quiet" disabled={pending || aiLoading || !ready} onClick={() => void interpret()}>
+        {pending ? 'Checking clauses…' : hints ? 'Check clauses again' : 'Check clauses with local AI'}</button>}
+    </div>
+    {ai && !ai.enabled && <p className="ai-note" role="status">Local AI is off. Review the wording manually; matching and scoring stay available offline.</p>}
     {hints && <p role="status">{hints.mode === 'offline' ? 'Offline mode. Review the wording manually.'
       : hints.mode === 'fallback' ? 'AI suggestions unavailable. Review the wording manually.'
-      : 'AI-assisted review. Check each suggestion against the quotation.'}</p>}
-    {hints?.suggestions.map(item => <div key={item.clause + item.skill}>
-      <strong>{item.skill}</strong><blockquote>{item.clause}</blockquote>
+      : hints.suggestions.length || hints.uncertain?.length
+        ? 'AI-assisted review. Check each matched skill against the quotation before adding it.'
+        : 'No confident skill matches. Review the wording manually.'}</p>}
+    {hints?.suggestions.map((item, index) => <div key={item.clause + item.skill + index} className="ai-match">
+      <strong>{item.skill}</strong>
+      {item.canonical_id && <span className="pill info">catalogue: {item.canonical_id}</span>}
+      {item.span && item.span !== item.skill && <small className="muted"> matched “{item.span}”</small>}
+      <blockquote>{item.clause}</blockquote>
       {['required', 'preferred'].map(group => <button className="quiet" key={group}
         disabled={fields.required.includes(item.skill) || fields.preferred.includes(item.skill)}
         onClick={() => change({...fields, [group]: [...fields[group], item.skill]})}>Add as {group}</button>)}
     </div>)}
-    {error && <p role="alert">{error}</p>}
+    {Boolean(hints?.uncertain?.length) && <div className="ai-note">
+      <strong>Needs your judgement</strong>
+      <p className="fine-print">These phrases are not in the skill catalogue, so they are not offered as skills. Keep or edit them yourself.</p>
+      <ul>{hints!.uncertain!.map((item, index) => <li key={item.clause + item.span + index}>
+        <strong>{item.span}</strong> · {item.reason}
+        <blockquote>{item.clause}</blockquote>
+      </li>)}</ul>
+    </div>}
+    {error && <p className="error" role="alert">{error}</p>}
   </div>
 }
 
@@ -153,6 +171,14 @@ export default function PreparePage({
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus({ preventScroll: true }); window.scrollTo(0, 0) }, [step])
   const [busy, setBusy] = useState(false)
+  const [versions, setVersions] = useState<{ id: string; name: string; created: number; profile: { raw: string; sections: Record<string, string[]>; normalized_raw?: string; column_pages?: number[] } }[]>([])
+  const [versionName, setVersionName] = useState('')
+
+  useEffect(() => {
+    api<{ items: typeof versions }>('profile/versions')
+      .then((res) => setVersions(res.items || []))
+      .catch(() => undefined)
+  }, [])
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
   const [kind, setKind] = useState('Placement notice')
@@ -411,6 +437,81 @@ export default function PreparePage({
               </p>
             )}
             <fieldset className="wizard-fields" disabled={busy}><FieldEditor fields={sections} onChange={value => { setSections(value); setDetails(null) }} /></fieldset>
+            <SummaryAssistant
+              sections={sections}
+              disabled={busy}
+              onApply={(text) => { setSections({ ...sections, summary: [text] }); setDetails(null) }}
+            />
+            <details className="stack-sm">
+              <summary>Saved résumé versions ({versions.length})</summary>
+              <div className="stack-sm">
+                <div className="jobs-filters-row">
+                  <input
+                    value={versionName}
+                    onChange={(e) => setVersionName(e.target.value)}
+                    placeholder="Version name (e.g. Backend v1)"
+                    aria-label="Résumé version name"
+                  />
+                  <button
+                    type="button"
+                    className="quiet"
+                    disabled={busy || !versionName.trim() || !sectionCount}
+                    onClick={() => {
+                      void (async () => {
+                        try {
+                          const saved = await api<typeof versions[number]>('profile/versions', 'POST', {
+                            name: versionName.trim(),
+                            profile: { raw: raw || 'Draft', normalized_raw: raw || 'Draft', sections, column_pages: columnPages },
+                          })
+                          setVersions((cur) => [saved, ...cur])
+                          setVersionName('')
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Could not save version.')
+                        }
+                      })()
+                    }}
+                  >
+                    Save snapshot
+                  </button>
+                </div>
+                {versions.length > 0 && (
+                  <div className="stack-sm">
+                    {versions.map((v) => (
+                      <div className="list-row" key={v.id}>
+                        <span>
+                          <strong>{v.name}</strong>
+                          <small> {new Date(v.created * 1000).toLocaleDateString()}</small>
+                        </span>
+                        <div className="tag-row">
+                          <button
+                            type="button"
+                            className="quiet"
+                            onClick={() => {
+                              setSections(v.profile.sections as typeof sections)
+                              if (v.profile.raw) setRaw(v.profile.raw)
+                              setDetails(null)
+                            }}
+                          >
+                            Load into draft
+                          </button>
+                          <button
+                            type="button"
+                            className="quiet"
+                            onClick={() => {
+                              void api(`profile/versions/${v.id}`, 'DELETE').then(() => {
+                                setVersions((cur) => cur.filter((item) => item.id !== v.id))
+                              }).catch(() => undefined)
+                            }}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </details>
             <div className="button-row">
               <button disabled={busy || !sectionCount} onClick={() => void saveResume()}>Save résumé and choose target</button>
               <button className="quiet" disabled={busy} onClick={() => setStep(1)}>Back to source</button>

@@ -261,7 +261,7 @@ def test_optional_ai_is_grounded_and_offline():
     with patch("backend.llm.settings", return_value={"enabled": True}), patch("backend.llm.chat_json") as mock:
         for reply in (None, {"suggestions": [{"clause": 0, "skill": "InventedTool"}]}):
             mock.return_value = reply
-            assert suggest_requirements(request, {}) == {"mode": "fallback", "suggestions": []}
+            assert suggest_requirements(request, {}) == {"mode": "fallback", "suggestions": [], "uncertain": []}
 
 
 def test_local_timings(client):

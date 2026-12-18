@@ -451,6 +451,17 @@ export type JobMatch = {
   missing_required: string[]
   partial_required: string[]
   missing_preferred: string[]
+  explanation?: { formula: string; summary: string }
+  prep_activities?: {
+    skill: string
+    reason: string
+    title: string
+    platform: string
+    url: string
+    type: string
+    hours: number
+  }[]
+  remote_eligibility?: { scope: string; india_eligible: boolean | null; label: string }
   eligibility: {
     status: 'unknown' | 'check' | 'fails' | string
     reasons: string[]
@@ -473,6 +484,7 @@ export type Job = {
   employment_type?: string
   employment_label?: string
   work_mode?: string
+  remote_eligibility?: { scope: string; india_eligible: boolean | null; label: string }
   mode: string
   experience: string
   education?: string
@@ -487,11 +499,14 @@ export type Job = {
   apply_url: string
   source: string
   retrieved?: string
+  verified?: boolean
   verification?: 'synthetic' | 'user-imported' | 'provider'
   status?: string
   synthetic?: boolean
   saved: boolean
   live?: boolean
+  is_stale?: boolean
+  fetched?: number | null
   match: JobMatch
 }
 
@@ -499,6 +514,7 @@ export type JobPreferences = {
   locations: string[]
   work_modes: string[]
   employment_types: string[]
+  experience_levels?: string[]
   preferred_role_id: string
   include_remote: boolean
   notes?: string
@@ -514,7 +530,16 @@ export type JobFilters = {
   experience: string[]
 }
 
-export type LiveStatus = { enabled: boolean; provider: string | null; ttl_hours: number }
+export type LiveStatus = {
+  enabled: boolean
+  provider: string | null
+  providers?: string[]
+  ttl_hours: number
+  board?: string | null
+  boards?: string[]
+  last_refreshed?: number | null
+  stale?: boolean
+}
 export type JobsResponse = {
   total: number
   live_count: number
@@ -621,18 +646,59 @@ export type Dashboard = {
 export type AIStatus = { enabled: boolean; provider: string; model: string }
 export type AIPolish = { provider: string; suggestions: { before: string; after: string; note: string; changed: boolean }[] }
 
+const READ_CACHE_TTL_MS = 60_000
+const READ_ONLY_POSTS = new Set([
+  'assistant',
+  'profile/compare-roles',
+  'jobs/import/preview',
+  'parse/resume',
+  'parse/target',
+  'practice/next',
+])
 const pendingReads = new Map<string, Promise<unknown>>()
+const readCache = new Map<string, { data: unknown; expiresAt: number }>()
+let cacheEpoch = 0
+
+export function peekApiCache<T>(path: string): T | null {
+  const entry = readCache.get(path)
+  if (!entry) return null
+  if (entry.expiresAt <= Date.now()) {
+    readCache.delete(path)
+    return null
+  }
+  return entry.data as T
+}
+
+export function clearApiCache(): void {
+  cacheEpoch += 1
+  pendingReads.clear()
+  readCache.clear()
+}
 
 export function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   if (method !== 'GET') {
     pendingReads.clear()
+    if (!READ_ONLY_POSTS.has(path)) {
+      cacheEpoch += 1
+      readCache.clear()
+    }
     return request<T>(path, method, body)
   }
+  const cached = peekApiCache<T>(path)
+  if (cached !== null) return Promise.resolve(cached)
   const existing = pendingReads.get(path)
   if (existing) return existing as Promise<T>
-  const pending = request<T>(path, method, body).finally(() => {
-    if (pendingReads.get(path) === pending) pendingReads.delete(path)
-  })
+  const epoch = cacheEpoch
+  const pending = request<T>(path, method, body)
+    .then((data) => {
+      if (epoch === cacheEpoch) {
+        readCache.set(path, { data, expiresAt: Date.now() + READ_CACHE_TTL_MS })
+      }
+      return data
+    })
+    .finally(() => {
+      if (pendingReads.get(path) === pending) pendingReads.delete(path)
+    })
   pendingReads.set(path, pending)
   return pending
 }
@@ -645,6 +711,7 @@ async function request<T>(path: string, method: string, body?: unknown): Promise
     body: multipart ? body : body ? JSON.stringify(body) : undefined,
   })
   if (!response.ok) {
+    if (response.status === 401) clearApiCache()
     const payload = await response.json().catch(() => ({}))
     throw new Error(typeof payload.detail === 'string' ? payload.detail : 'Something went wrong. Try again.')
   }

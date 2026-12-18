@@ -198,6 +198,23 @@ def phase4_journey(page):
     page.get_by_role("heading", name="ATS-style checklist · 25%").wait_for()
 
     nav.get_by_role("button", name="Matched jobs").click()
+    page.locator(".jobs-card").first.wait_for()
+    page.get_by_role("button", name="Collapse sidebar").click()
+    page.get_by_role("button", name="Expand sidebar").click()
+    for theme in ("Light", "Dark", "System"):
+        page.get_by_role("button", name=f"{theme} theme").click()
+        for width in (360, 390, 768, 1280, 1440):
+            page.set_viewport_size({"width": width, "height": 860})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (theme, width)
+            quick = page.locator(".topbar-actions").get_by_role("button", name="Quick test")
+            target = page.locator(".topbar-actions").get_by_role("button", name="New target")
+            assert abs(quick.bounding_box()["y"] - target.bounding_box()["y"]) < 2, (theme, width)
+            switch = page.locator(".topbar .theme-switch").bounding_box()
+            assert switch["y"] < target.bounding_box()["y"] + target.bounding_box()["height"]
+            assert target.bounding_box()["y"] < switch["y"] + switch["height"]
+            if width in (390, 1280):
+                browser_css.capture(page, f"jobs-{theme.lower()}-{width}")
+    page.set_viewport_size({"width": 1280, "height": 820})
     page.get_by_role("button", name="Add opportunity").click()
     form = page.locator("form").filter(has=page.get_by_role("button",name="Preview requirements"))
     form.get_by_label("Company",exact=True).fill("Synthetic Lab")

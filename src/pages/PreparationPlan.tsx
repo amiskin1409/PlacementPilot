@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, type Role, type MandatoryStates } from '../api'
 import { Panel, ErrorNote, MandatoryBreakdown } from '../components'
+import { AIRequestError, AIStatusBadge, aiMessage, learningRecommendations, useAIStatus, type AILearningResponse } from '../ai'
 
 type Preferences = {
   days: number; hours: number; period: string; deadline: string | null; mode: string;
@@ -45,6 +46,16 @@ export default function PreparationPlan({ id, revision, roles, role, skills, go 
   const [progress, setProgress] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
+  const { status: ai } = useAIStatus()
+  const [learning, setLearning] = useState<AILearningResponse | null>(null)
+  const [learningBusy, setLearningBusy] = useState(false)
+  const [learningError, setLearningError] = useState('')
+  const learningSeq = useRef(0)
+  useEffect(() => () => { learningSeq.current += 1 }, [])
+  useEffect(() => {
+    learningSeq.current += 1
+    setLearning(null); setLearningBusy(false); setLearningError('')
+  }, [id, revision])
   useEffect(() => {
     let active = true
     api<{ preferences: Preferences | null; progress: Record<string, string> }>(path).then(data => {
@@ -60,10 +71,14 @@ export default function PreparationPlan({ id, revision, roles, role, skills, go 
     return () => { active = false }
   }, [path, role])
   function edit(values: Partial<Preferences>) {
+    learningSeq.current += 1
     setPrefs({ ...prefs, ...values }); setResult(null); setChoice(0); setError('')
+    setLearning(null); setLearningBusy(false); setLearningError('')
   }
   async function calculate() {
+    learningSeq.current += 1
     setBusy(true); setError(''); setResult(null)
+    setLearning(null); setLearningBusy(false); setLearningError('')
     try {
       const data = await api<Result>(path, 'POST', {
         ...prefs, from_role: prefs.to_role ? source : null,
@@ -71,6 +86,32 @@ export default function PreparationPlan({ id, revision, roles, role, skills, go 
       })
       setResult(data); setChoice(0)
     } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
+  async function loadLearning() {
+    const seq = ++learningSeq.current
+    setLearningBusy(true); setLearningError('')
+    try {
+      const data = await learningRecommendations(id, revision)
+      if (seq !== learningSeq.current) return
+      setLearning(data)
+    } catch (err) {
+      if (seq !== learningSeq.current) return
+      if (err instanceof AIRequestError && err.status === 409) {
+        setLearning(null)
+        setLearningError('The reviewed target changed. Reopen this analysis and recalculate the plan.')
+      } else if (err instanceof AIRequestError && err.status === 404) {
+        setLearning(null)
+        setLearningError('This analysis is no longer available to your account.')
+      } else if (err instanceof AIRequestError && err.status === 422) {
+        setLearning(null)
+        setLearningError('The saved preparation preferences are invalid. Adjust the budget and recalculate.')
+      } else {
+        setLearning(null)
+        setLearningError(aiMessage(err, 'Learning recommendations are unavailable. The planner order above is unchanged.'))
+      }
+    } finally {
+      if (seq === learningSeq.current) setLearningBusy(false)
+    }
   }
   async function save(skill: string, status: string) {
     setBusy(true); setError('')
@@ -112,6 +153,57 @@ export default function PreparationPlan({ id, revision, roles, role, skills, go 
         <p>Mandatory addressed · {list(plan.mandatory)}<br />Remaining mandatory · {list(plan.remaining)}<br />Optional selected · {list(plan.optional)}</p>
         <details><summary>Deferred tasks and assumptions</summary><p>{list(plan.deferred)}</p>
           <p>Each projection assumes new, reviewed implementation evidence for the selected requirement. Existing project credit stays fixed. Hours estimate one exercise or deliverable. An assessment result or self-reported completion alone awards no résumé credit. Calculations run offline.</p></details>
+      </Panel>
+      <Panel title="Learning recommendations" eyebrow="OPTIONAL LOCAL AI RANKING">
+        <p className="muted">
+          The planner chooses activities and owns hours, prerequisites, completion and readiness.
+          The optional local model can only rank this existing shortlist.
+        </p>
+        <div className="ai-row">
+          <AIStatusBadge status={ai} />
+          <button
+            type="button"
+            className="quiet"
+            disabled={learningBusy || (ai !== null && !ai.enabled)}
+            onClick={() => void loadLearning()}
+          >
+            {learningBusy ? 'Ranking…' : learning ? 'Refresh ranking' : 'Show learning recommendations'}
+          </button>
+        </div>
+        {ai && !ai.enabled && (
+          <p className="ai-note" role="status">
+            Local AI is off. The deterministic planner order above stays fully available.
+          </p>
+        )}
+        {learningError && <p className="error" role="alert">{learningError}</p>}
+        {learning && (
+          <div aria-live="polite">
+            <p className="status" role="status">
+              <strong>{learning.provider === 'llm' ? 'AI-assisted ranking' : 'Deterministic planner order'}</strong>
+              {' · '}{learning.plan.hours} of {learning.budget} h
+              {' · '}Hypothetical readiness {percent(learning.plan.projected)}
+            </p>
+            {learning.recommendations.length > 0 ? (
+              <ol className="learning-list">
+                {learning.recommendations.map((item) => (
+                  <li key={item.activity_id}>
+                    <div className="meta">
+                      <strong>{item.skill}</strong>
+                      <span className={`pill ${item.mandatory ? 'low' : 'info'}`}>{item.mandatory ? 'Mandatory' : 'Optional'}</span>
+                      <span>{item.hours} h</span>
+                      <span className="muted">Priority {item.priority}</span>
+                    </div>
+                    <p>{item.explanation}</p>
+                    {item.requires.length > 0 && <small className="muted">Prerequisite: {item.requires.join(', ')}</small>}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p>No preparation activity fits the saved preferences.</p>
+            )}
+            <p className="fine-print">{learning.note}</p>
+          </div>
+        )}
       </Panel>
       <Panel title="Priority recommendations">
         {result.tasks.map(t => <details key={t.skill} className="evidence"><summary>{t.skill} · {t.category} · {t.hours} h</summary>

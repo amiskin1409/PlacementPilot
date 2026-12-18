@@ -28,6 +28,7 @@ from .db import engine
 from .deps import owned_analysis, digest, password_hash, query, student
 from . import evidence as ev, llm
 from .routes import ai as ai_routes
+from .routes import assistant as assistant_routes
 from .routes import catalog as catalog_routes
 from .routes import dashboard as dashboard_routes
 from .routes import insights as insights_routes
@@ -130,11 +131,12 @@ def delete_account(body: AccountDeletion, response: Response, u=Depends(student)
         raise HTTPException(403, "Enter your current password to delete the account.")
     tables = ("application_events", "preparation_tasks", "preparation_preferences", "job_preferences",
               "opportunities", "approved_exports", "interview_focus", "analysis_reviews", "roadmaps", "attempts", "saved_jobs", "applications",
-              "interview_sessions", "analyses", "sessions")
+              "interview_sessions", "analyses", "resume_versions", "sessions")
     with engine.begin() as db:
         for table in tables:
             query(db, f"DELETE FROM {table} WHERE student=:owner", owner=u["id"])
         query(db, "DELETE FROM students WHERE id=:owner", owner=u["id"])
+    ai_routes.clear_owner_cache(u["id"])
     response.delete_cookie("pp_session")
     return {"ok": True}
 
@@ -271,8 +273,54 @@ def summary_suggestion(body: SummaryRequest, u=Depends(student)):
     """Optional AI draft. It is never saved until the student approves it."""
     result = ev.summary_suggestion(body.sections)
     if not result:
-        raise HTTPException(503, "AI summary is not configured. Write your own summary or configure a provider.")
+        raise HTTPException(503, "AI summary unavailable. Retry or write your own summary.")
     return result
+
+
+class ResumeVersionRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    profile: Profile
+
+
+@app.get("/api/profile/versions")
+def list_resume_versions(u=Depends(student)):
+    with engine.connect() as db:
+        rows = query(
+            db, "SELECT id, name, profile, created FROM resume_versions WHERE student=:owner ORDER BY created DESC LIMIT 20",
+            owner=u["id"],
+        ).mappings().all()
+    items = []
+    for row in rows:
+        try:
+            prof = json.loads(row["profile"])
+        except (TypeError, ValueError):
+            prof = {}
+        items.append({"id": row["id"], "name": row["name"], "created": row["created"], "profile": prof})
+    return {"items": items}
+
+
+@app.post("/api/profile/versions")
+def save_resume_version(body: ResumeVersionRequest, u=Depends(student)):
+    vid = str(uuid.uuid4())
+    now = int(time.time())
+    prof = body.profile.model_dump()
+    prof["details"] = ev.profile_details(prof.get("sections", {}))
+    with engine.begin() as db:
+        query(
+            db,
+            "INSERT INTO resume_versions (id, student, name, profile, created) VALUES (:id, :owner, :name, :profile, :created)",
+            id=vid, owner=u["id"], name=body.name.strip(), profile=json.dumps(prof), created=now,
+        )
+    return {"id": vid, "name": body.name.strip(), "created": now, "profile": prof}
+
+
+@app.delete("/api/profile/versions/{version_id}")
+def delete_resume_version(version_id: str, u=Depends(student)):
+    with engine.begin() as db:
+        res = query(db, "DELETE FROM resume_versions WHERE id=:id AND student=:owner", id=version_id, owner=u["id"])
+        if not res.rowcount:
+            raise HTTPException(404, "Version unavailable.")
+    return {"ok": True}
 
 
 class CheckerReference(BaseModel):
@@ -439,6 +487,7 @@ for module in (
     interview_routes,
     dashboard_routes,
     ai_routes,
+    assistant_routes,
     review_routes,
 ):
     app.include_router(module.router)

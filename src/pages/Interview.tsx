@@ -3,16 +3,16 @@ import type { Interview, InterviewSession, Role } from '../api'
 import { api, clock } from '../api'
 import { Bar, Empty, ErrorNote, Loading, Panel, Tag } from '../components'
 
-function AnswerFeedback({role, question}: {role: string; question: string}) {
+function AnswerFeedback({role, question, analysisId}: {role: string; question: string; analysisId?: string | null}) {
   const [answer, setAnswer] = useState('')
-  const [feedback, setFeedback] = useState<{technical:string; relevance:string; explanation:string; provider:string; signals: string[]; suggestions: string[]; rubric?: {mentioned: string[]; review: string[]; followup: string} | null} | null>(null)
+  const [feedback, setFeedback] = useState<{technical:string; relevance:string; explanation:string; provider:string; signals: string[]; suggestions: string[]; target?: {skills: string[]; reviewed: boolean}; rubric?: {mentioned: string[]; review: string[]; followup: string} | null} | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function reviewAnswer() {
     setBusy(true)
     setError('')
     try {
-      setFeedback(await api('interview/feedback', 'POST', {answer, role, question}))
+      setFeedback(await api('interview/feedback', 'POST', {answer, role, question, analysis_id: analysisId || null}))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Feedback unavailable.')
     } finally {
@@ -30,6 +30,9 @@ function AnswerFeedback({role, question}: {role: string; question: string}) {
       <small>{feedback.provider === "llm" ? "AI-selected coaching priority" : "Offline coaching"} · practice feedback</small>
       <p>{feedback.technical}</p><p>{feedback.relevance}</p><p>{feedback.explanation}</p>
       <p>Answer structure detected · {feedback.signals.join(', ') || 'No signals found'}</p>
+      {feedback.target?.reviewed && (
+        <p className="fine-print">Reviewed target requirements used for relevance · {feedback.target.skills.join(', ')}</p>
+      )}
       {feedback.rubric && <>
         <p>Reference concepts mentioned · {feedback.rubric.mentioned.join(', ') || 'None detected'}</p>
         <p>Concepts to revisit · {feedback.rubric.review.join(', ') || 'All detected'}</p>
@@ -47,12 +50,14 @@ export default function InterviewPage({
   onRoleChange,
   onChanged,
   go,
+  analysisId,
 }: {
   role: Role | undefined
   roles: Role[]
   onRoleChange: (id: string) => void
   go: (page: string) => void
   onChanged: () => void
+  analysisId?: string | null
 }) {
   const [data, setData] = useState<Interview | null>(null)
   const [error, setError] = useState('')
@@ -208,7 +213,7 @@ export default function InterviewPage({
         actions={<Tag tone={running ? 'good' : left === 0 ? 'mid' : 'info'}>{running ? 'Running' : left === 0 ? 'Time' : 'Ready'}</Tag>}
       >
         <p className="drill-question">{question}</p>
-        <AnswerFeedback key={role.id + question} role={role.id} question={question} />
+        <AnswerFeedback key={role.id + (analysisId ?? '') + question} role={role.id} question={question} analysisId={analysisId} />
         <div className="drill-row">
           <div className={`timer ${left <= 10 ? 'low' : ''}`}>
             <small>Time left</small>

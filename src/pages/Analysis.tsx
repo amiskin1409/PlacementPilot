@@ -2,6 +2,7 @@ import PreparationPlan from './PreparationPlan'
 import { useEffect, useState } from 'react'
 import type { Analysis, AIPolish, InsightRow, Insights, Review, ReviewChange, Role } from '../api'
 import { api } from '../api'
+import { AIStatusBadge, polishBullets, useAIStatus } from '../ai'
 import { Bar, Empty, ErrorNote, FieldEditor, Loading, MandatoryBreakdown, JourneySteps, Panel, Ring, StrengthTag, Tag } from '../components'
 
 function SkillDecision({
@@ -205,6 +206,11 @@ export default function AnalysisPage({
   reloadWorkspace: () => Promise<void>
 }) {
   const [targetDraft, setTargetDraft] = useState<Analysis['target'] | null>(null)
+  const [compareIds, setCompareIds] = useState<string[]>(() => (roles || []).slice(0, 3).map(r => r.id))
+  const [compareData, setCompareData] = useState<{
+    id: string; name: string; readiness: number; fit: number;
+    demonstrated: string[]; verify: string[]; missing: string[]; transferable: string[]; prep_hours: number
+  }[] | null>(null)
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [insight, setInsight] = useState<Insights | null>(null)
   const [tab, setTab] = useState('Overview')
@@ -221,6 +227,7 @@ export default function AnalysisPage({
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
   const [polish, setPolish] = useState<AIPolish | null>(null)
+  const { status: aiStatus } = useAIStatus()
   const [review, setReview] = useState<Review | null>(null)
   const [reviewBusy, setReviewBusy] = useState(false)
   const [refName, setRefName] = useState('')
@@ -402,9 +409,9 @@ export default function AnalysisPage({
     const lines = (analysis?.proposals ?? []).filter(p => p.key.startsWith('bullet:')).map(p => p.before).filter(Boolean).slice(0, 12)
     if (!lines.length) return
     return run(async () => {
-      const result = await api<AIPolish>('ai/polish', 'POST', { lines, role: role?.id ?? 'software-engineer' })
+      const result = await polishBullets(lines, role?.id ?? 'software-engineer')
       setPolish(result)
-      setNote(result.provider === 'llm' ? 'AI provider responded.' : 'Offline rules used. Configure a key for AI wording.')
+      setNote(result.provider === 'llm' ? 'AI-assisted wording returned.' : 'Deterministic rules used for wording.')
     })
   }
 
@@ -412,7 +419,7 @@ export default function AnalysisPage({
   if (!analysis || !insight) return <Loading label="Opening analysis…" />
 
   const exporting = tab === 'Tailored résumé'
-  const tabs = ['Overview', 'Skill gaps', 'Evidence', 'ATS', 'Review', 'Improved résumé']
+  const tabs = ['Overview', 'Skill gaps', 'Evidence', 'ATS', 'Review', 'Improved résumé', 'Compare careers']
   const coverage = (score: number | null) => score === null ? 'Not specified' : score + '%'
 
   function showTab(value: string) {
@@ -849,6 +856,57 @@ export default function AnalysisPage({
         </div>
       )}
 
+      {tab === 'Compare careers' && (
+        <Panel title="Compare up to 3 careers" eyebrow="CAREER SWITCH SIMULATOR">
+          <div className="stack-sm">
+            <p className="muted">Select up to three roles to compare evidence-backed readiness, transferable skills, missing requirements, and estimated preparation effort without changing your active target.</p>
+            <div className="tag-row">
+              {roles.slice(0, 12).map((r) => {
+                const checked = compareIds.includes(r.id)
+                return (
+                  <label className="check inline" key={r.id}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={!checked && compareIds.length >= 3}
+                      onChange={(e) => {
+                        setCompareIds((cur) => e.target.checked ? [...cur, r.id].slice(0, 3) : cur.filter(x => x !== r.id))
+                      }}
+                    />
+                    {r.name}
+                  </label>
+                )
+              })}
+            </div>
+            <button
+              type="button"
+              disabled={busy || compareIds.length === 0}
+              onClick={() => void run(async () => {
+                const res = await api<{ roles: NonNullable<typeof compareData> }>('profile/compare-roles', 'POST', { role_ids: compareIds })
+                setCompareData(res.roles)
+              })}
+            >
+              Compare selected roles
+            </button>
+            {compareData && (
+              <div className="grid-3">
+                {compareData.map((item) => (
+                  <article className="evidence" key={item.id}>
+                    <div className="evidence-head">
+                      <strong>{item.name}</strong>
+                      <Tag tone={item.readiness >= 60 ? 'good' : 'mid'}>{item.readiness}% readiness</Tag>
+                    </div>
+                    <p className="fine-print">Skill fit: {item.fit}% · Est. prep: {item.prep_hours}h</p>
+                    <p className="fine-print"><strong>Transferable:</strong> {item.transferable.join(', ') || 'None yet'}</p>
+                    <p className="fine-print"><strong>Missing:</strong> {item.missing.join(', ') || 'None'}</p>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        </Panel>
+      )}
+
       {tab === 'Improved résumé' && (
         <Panel title="Suggested résumé" eyebrow="VERIFY EVERY LINE">
           {reviewBusy && !review ? <Loading label="Drafting the improved résumé…" /> : review ? (
@@ -930,7 +988,8 @@ export default function AnalysisPage({
                 ))}
               </div>
             )}
-            <div className="button-row">
+            <div className="ai-row">
+              <AIStatusBadge status={aiStatus} />
               <button className="quiet" disabled={busy || !analysis.proposals.some(p => p.key.startsWith('bullet:'))} onClick={() => void askAi()}>Polish a bullet with AI</button>
             </div>
             {polish && (

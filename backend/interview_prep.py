@@ -134,12 +134,19 @@ def _ai_order(questions: list[dict]) -> list[dict] | None:
     """Ask a provider to rank existing questions by index only."""
     if not settings()["enabled"] or len(questions) < 3:
         return None
-    prompts = [{"kind":q["kind"], "skill":q.get("skill","") if q["kind"] == "role" else ""} for q in questions]
+    prompts = [{"index": index, "kind": question["kind"],
+                "skill": question.get("skill", "") if question["kind"] == "role" else ""}
+               for index, question in enumerate(questions)]
+    order_schema = {
+        "type": "object",
+        "properties": {"order": {"type": "array", "items": {"type": "integer"}, "maxItems": len(questions)}},
+        "required": ["order"], "additionalProperties": False,
+    }
     data = chat_json(
         "You are helping a placement candidate order practice questions. "
         "You may only return zero-based indices from the supplied list, most useful first. "
         "Never create new questions, projects or facts. Return JSON: {\"order\": [int, ...]}.",
-        json.dumps(prompts, ensure_ascii=False), task="interview",
+        json.dumps(prompts, ensure_ascii=False), task="interview", schema=order_schema,
     )
     order = data.get("order") if isinstance(data,dict) and set(data) == {"order"} else None
     if (not isinstance(order, list) or len(order) > len(questions) or
