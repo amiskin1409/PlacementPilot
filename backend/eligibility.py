@@ -79,6 +79,8 @@ def evaluate_condition(clause, sections):
         if location:
             return VERIFY, "Confirm the location or relocation restriction against the declared residence."
         return UNKNOWN, "No declared residence or relocation eligibility."
+    if re.search(r"\b(?:service\s+bond|service\s+agreement|employment\s+bond|\bbond\b.*(?:year|month|lakh|inr|rs))\b", condition):
+        return VERIFY, "The employer mentions a service bond or agreement. Review the duration and terms before applying."
     if re.search(r"\b(?:freshers?|experience|years?)\b", condition):
         zero = re.search(r"\bno (?:prior )?professional (?:employment )?experience\b", experience, re.I)
         entry = re.fullmatch(r"(?:experience:\s*)?(?:freshers?\s*[/,]\s*)?0\s*[-–]\s*(\d+)\s*years?[.!]?", condition.strip())

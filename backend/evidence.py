@@ -236,6 +236,15 @@ def project_heading(line):
         name, description = parts
     if "|" in name and re.search(r"\b(?:19|20)\d{2}\b", name):
         return name, description
+    if "|" in name:
+        head, tail = [p.strip() for p in name.split("|", 1)]
+        if head and not head.endswith((".", ";", ":")) and "," not in head and len(head.split()) <= 10 and (stack_like(tail) or skills_in(tail)):
+            return head, description
+    paren = re.match(r"^(.+?)\s*\(([^()]+)\)\s*$", name)
+    if paren:
+        head, inside = paren.group(1).strip(), paren.group(2).strip()
+        if head and not head.endswith((".", ";", ":")) and "," not in head and len(head.split()) <= 10 and (stack_like(inside) or skills_in(inside)):
+            return head, description
     if (len(name.split()) > 10 or name.endswith((".", ";", ":")) or "," in name or ACTION.search(name)
             or stack_like(name) or re.match(r"(?:I|We|This|The system|It|and|with|using)\b", name, re.I)
             or re.search(r"\b(?:was|were|provides|handles|supports|allows|enables)\b", name, re.I)):
@@ -806,22 +815,37 @@ def summary_suggestion(sections: dict) -> dict | None:
             break
     if not candidates:
         return None
-    # Category and length suffice to select an extractive summary. Keep all source text local.
-    data = llm.chat_json("Select one or two diverse source statements for a short resume summary. "
-                         "You may only choose integer indices from 0 to " + str(len(candidates) - 1) +
-                         " from the supplied descriptors. Return only JSON {\"edits\": [indices]}. "
-                         "Choose at least one and at most two distinct indices; never invent text.",
-                         json.dumps([{"index": index, "section": category, "words": len(line.split())}
-                                     for index, (category, line) in enumerate(candidates)]),
-                         task="summary", schema=llm.IndexChoices.model_json_schema())
-    try:
-        selected = llm.IndexChoices.model_validate(data).edits
-    except ValueError:
-        return None
-    if not 1 <= len(selected) <= 2 or len(set(selected)) != len(selected) or any(not 0 <= i < len(candidates) for i in selected):
-        return None
-    return {"text":" ".join(candidates[i][1] for i in selected), "sources":[candidates[i] for i in selected],
-            "label":"AI suggestion — selected from reviewed lines.", "requires_approval":True, "provider":"llm"}
+    descriptors = json.dumps([
+        {"index": index, "section": category, "words": len(line.split())}
+        for index, (category, line) in enumerate(candidates)
+    ])
+    prompts = [
+        (
+            "Select one or two diverse source statements for a short resume summary. "
+            f"You may only choose integer indices from 0 to {len(candidates) - 1} "
+            "from the supplied descriptors. Return only JSON {\"edits\": [indices]}. "
+            "Choose at least one and at most two distinct indices; never invent text."
+        ),
+        (
+            f"Choose 1 integer index from 0 to {len(candidates) - 1} for a short resume summary. "
+            "Return only JSON {\"edits\": [0]} with no extra keys."
+        ),
+    ]
+    for prompt in prompts:
+        data = llm.chat_json(prompt, descriptors, task="summary", schema=llm.IndexChoices.model_json_schema())
+        try:
+            selected = llm.IndexChoices.model_validate(data).edits
+        except ValueError:
+            continue
+        if 1 <= len(selected) <= 2 and len(set(selected)) == len(selected) and all(0 <= i < len(candidates) for i in selected):
+            return {
+                "text": " ".join(candidates[i][1] for i in selected),
+                "sources": [candidates[i] for i in selected],
+                "label": "AI suggestion — selected from reviewed lines.",
+                "requires_approval": True,
+                "provider": "llm",
+            }
+    return None
 
 
 CONTACT_LINE = re.compile(
