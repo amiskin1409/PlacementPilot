@@ -25,7 +25,8 @@ import {
   Zap,
 } from 'lucide-react'
 import type { Role, Workspace } from './api'
-import { api } from './api'
+import { api, clearApiCache } from './api'
+import { invalidateAIStatus } from './ai'
 import { Empty } from './components'
 import { useTheme, type ThemePreference } from './theme'
 import { AIStatusBadge, useAIStatus } from './ai'
@@ -257,7 +258,10 @@ function App() {
   const content = useRef<HTMLElement>(null)
   const lastPage = useRef<Page | null>(null)
 
-  const bump = useCallback(() => setRefresh((value) => value + 1), [])
+  const bump = useCallback(() => {
+    clearApiCache()
+    setRefresh((value) => value + 1)
+  }, [])
 
   const loadRoles = useCallback(async () => {
     const list = await api<Role[]>('roles')
@@ -384,6 +388,8 @@ function App() {
   }
 
   function resetSession() {
+    clearApiCache()
+    invalidateAIStatus()
     setDeletionPassword('')
     setDeletionError('')
     setError('')

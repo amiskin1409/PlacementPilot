@@ -13,20 +13,25 @@ type Preview = {
   review?: string[]
 }
 
-const EMPLOYMENT = ['internship', 'graduate', 'fresher', 'entry-level', 'full-time']
+const EMPLOYMENT = ['internship', 'graduate', 'fresher', 'entry-level', 'full-time', 'part-time', 'contract']
 const EMPLOYMENT_NAMES: Record<string, string> = {
   internship: 'Internship',
   graduate: 'Graduate',
   fresher: 'Fresher',
   'entry-level': 'Entry level',
   'full-time': 'Full time',
+  'part-time': 'Part time',
+  contract: 'Contract',
 }
 const MODES = ['remote', 'hybrid', 'onsite']
 
 function badge(job: Job) {
   if (job.verification === 'synthetic') return ['Sample', 'info'] as const
   if (job.provider === 'manual') return ['Imported', 'mid'] as const
-  if (job.provider === 'greenhouse') return [job.source || 'Greenhouse', 'good'] as const
+  if (job.is_stale) return [`Cached · ${job.source || 'Live'}`, 'mid'] as const
+  if (job.provider === 'greenhouse' || job.provider === 'lever' || job.provider === 'ashby') {
+    return [job.source || job.provider, 'good'] as const
+  }
   return [job.source || 'Live listing', 'good'] as const
 }
 
@@ -79,6 +84,7 @@ export default function JobsPage({
   const [mine, setMine] = useState(false)
   const [remote, setRemote] = useState(false)
   const [includeClosed, setIncludeClosed] = useState(false)
+  const [sourceKind, setSourceKind] = useState('')
   const [sort, setSort] = useState('recommend')
   const [includeLive, setIncludeLive] = useState(false)
   const [refreshNonce, setRefreshNonce] = useState(0)
@@ -137,6 +143,7 @@ export default function JobsPage({
     if (mine) params.set('mine', 'true')
     if (remote) params.set('remote', 'true')
     if (includeLive) params.set('live', 'true')
+    if (sourceKind) params.set('source_kind', sourceKind)
     if (includeClosed) params.set('include_closed', 'true')
     params.set('sort', sort)
     setBusy(true)
@@ -148,7 +155,7 @@ export default function JobsPage({
       live = false
     }
   }, [q, role, location, workMode, employment, experience, remoteScope, minMatch, deadlineDays,
-      savedOnly, mine, remote, includeClosed, sort, includeLive, refreshNonce])
+      savedOnly, mine, remote, includeClosed, sourceKind, sort, includeLive, refreshNonce])
 
   async function act(task: () => Promise<void>) {
     setBusy(true)
@@ -177,16 +184,23 @@ export default function JobsPage({
 
   function refreshLive() {
     return act(async () => {
-      const value = await api<{ fetched: number; provider?: string }>('jobs/refresh', 'POST', {
+      const value = await api<{
+        fetched: number
+        provider?: string
+        providers?: string[]
+        errors?: { provider: string; message: string }[]
+      }>('jobs/refresh', 'POST', {
         role_id: role || roleId || 'software-engineer',
         location,
       })
       setIncludeLive(true)
       setRefreshNonce((current) => current + 1)
+      const activeList = value.providers?.length ? value.providers.join(', ') : (value.provider ?? 'provider')
+      const warn = value.errors?.length ? ` (${value.errors.map((e) => `${e.provider}: ${e.message}`).join('; ')})` : ''
       setNote(
         value.fetched
-          ? `Imported ${value.fetched} live job(s) from ${value.provider ?? 'provider'}. Always apply on the official site.`
-          : 'No new listings returned; cached and curated jobs remain available.',
+          ? `Imported ${value.fetched} live job(s) from ${activeList}.${warn} Always apply on the official site.`
+          : `No new listings returned; cached and curated jobs remain available.${warn}`,
       )
     })
   }
@@ -357,6 +371,20 @@ export default function JobsPage({
             >
               {importing ? 'Close import' : 'Add opportunity'}
             </button>
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => { setLocation('Bengaluru'); setEmployment('internship'); setWorkMode(''); setRemoteScope(''); setRole('') }}
+            >
+              Bengaluru internships
+            </button>
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => { setRemoteScope('india'); setWorkMode('remote'); setLocation(''); setEmployment('') }}
+            >
+              Remote India
+            </button>
           </div>
           {prefs && (prefs.locations.length > 0 || prefs.work_modes.length > 0) && (
             <small className="jobs-freshness">
@@ -415,6 +443,16 @@ export default function JobsPage({
                   <option value={0}>Any</option>
                   <option value={7}>Next 7 days</option>
                   <option value={30}>Next 30 days</option>
+                </select>
+              </label>
+              <label><span>Source</span>
+                <select value={sourceKind} onChange={(event) => setSourceKind(event.target.value)}>
+                  <option value="">All sources</option>
+                  <option value="live">Live (fresh)</option>
+                  <option value="cached">Cached live</option>
+                  <option value="sample">Sample</option>
+                  <option value="imported">Imported</option>
+                  <option value="expired">Expired / closed</option>
                 </select>
               </label>
             </div>
@@ -523,7 +561,7 @@ export default function JobsPage({
         <Empty title="No jobs match these filters" action={<button className="quiet" onClick={() => {
           setQ(''); setRole(''); setLocation(''); setWorkMode(''); setEmployment('');
           setExperience(''); setRemoteScope(''); setMinMatch(0); setDeadlineDays(0);
-          setSavedOnly(false); setMine(false); setRemote(false); setIncludeClosed(false)
+          setSavedOnly(false); setMine(false); setRemote(false); setIncludeClosed(false); setSourceKind('')
         }}>Clear filters</button>}>
           Try clearing a filter or lowering the minimum match. Missing job details are shown as unknown, never as a mismatch.
         </Empty>

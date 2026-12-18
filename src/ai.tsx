@@ -81,26 +81,50 @@ export type AILearningResponse = {
   note: string
 }
 
-// Mounted panels share an in-flight availability check.
+// Mounted panels share an in-flight availability check and 30s session cache.
+const AI_STATUS_TTL_MS = 30_000
 let statusPromise: Promise<AIStatus> | null = null
+let cachedStatus: { value: AIStatus; expiresAt: number } | null = null
+let statusEpoch = 0
+
+export function peekAIStatus(): AIStatus | null {
+  if (!cachedStatus) return null
+  if (cachedStatus.expiresAt <= Date.now()) {
+    cachedStatus = null
+    return null
+  }
+  return cachedStatus.value
+}
 
 export function aiStatus(): Promise<AIStatus> {
+  const hit = peekAIStatus()
+  if (hit) return Promise.resolve(hit)
   if (!statusPromise) {
-    statusPromise = request<AIStatus>('ai/status').finally(() => {
-      statusPromise = null
-    })
+    const epoch = statusEpoch
+    statusPromise = request<AIStatus>('ai/status')
+      .then((value) => {
+        if (epoch === statusEpoch) {
+          cachedStatus = { value, expiresAt: Date.now() + AI_STATUS_TTL_MS }
+        }
+        return value
+      })
+      .finally(() => {
+        statusPromise = null
+      })
   }
   return statusPromise
 }
 
 export function invalidateAIStatus(): void {
+  statusEpoch += 1
   statusPromise = null
+  cachedStatus = null
 }
 
 export function useAIStatus() {
-  const [status, setStatus] = useState<AIStatus | null>(null)
+  const [status, setStatus] = useState<AIStatus | null>(() => peekAIStatus())
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => !peekAIStatus())
   const [attempt, setAttempt] = useState(0)
   const reload = useCallback(() => {
     invalidateAIStatus()
@@ -108,8 +132,12 @@ export function useAIStatus() {
   }, [])
   useEffect(() => {
     let live = true
-    const onFocus = () => setAttempt(value => value + 1)
-    window.addEventListener('focus', onFocus)
+    const hit = peekAIStatus()
+    if (hit) {
+      setStatus(hit)
+      setLoading(false)
+      return () => { live = false }
+    }
     setLoading(true)
     setError('')
     aiStatus()
@@ -118,7 +146,6 @@ export function useAIStatus() {
       .finally(() => { if (live) setLoading(false) })
     return () => {
       live = false
-      window.removeEventListener('focus', onFocus)
     }
   }, [attempt])
   return { status, error, loading, reload }

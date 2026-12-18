@@ -80,6 +80,40 @@ function AppCard({
   )
 }
 
+function downloadIcs(items: Application[]) {
+  const events: string[] = []
+  for (const app of items) {
+    for (const [field, label] of [
+      ['interview_date', 'Interview'],
+      ['assessment_date', 'Online Assessment'],
+      ['deadline', 'Application Deadline'],
+    ] as const) {
+      const val = app[field]
+      if (!val) continue
+      const ymd = val.replaceAll('-', '')
+      if (!/^\d{8}$/.test(ymd)) continue
+      events.push(
+        'BEGIN:VEVENT',
+        `UID:${app.id}-${field}@placementpilot.local`,
+        `DTSTART;VALUE=DATE:${ymd}`,
+        `SUMMARY:${app.company} - ${app.role} (${label})`,
+        `DESCRIPTION:Status: ${app.status}${app.notes ? ` | ${app.notes.replace(/\r?\n/g, ' ')}` : ''}`,
+        'END:VEVENT',
+      )
+    }
+  }
+  if (!events.length) return false
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PlacementPilot//Schedule//EN', ...events, 'END:VCALENDAR'].join('\r\n')
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'placement-schedule.ics'
+  a.click()
+  URL.revokeObjectURL(url)
+  return true
+}
+
 export default function TrackerPage({ go, onChanged, prepare }: { prepare: (id:string) => void; go: (page: string) => void; onChanged: () => void }) {
   const [data, setData] = useState<Tracker | null>(null)
   const [error, setError] = useState('')
@@ -148,7 +182,19 @@ export default function TrackerPage({ go, onChanged, prepare }: { prepare: (id:s
           <h1>Application tracker</h1>
           <p className="lede">A simple pipeline from saved to offer. Drag a card between columns, or use its status menu on mobile.</p>
         </div>
-        <button aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? 'Close form' : 'Add application'}</button>
+        <div className="tag-row">
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => {
+              if (!downloadIcs(data.items)) setNote('Add a deadline, assessment, or interview date to export an .ics calendar.')
+              else setNote('Exported placement-schedule.ics.')
+            }}
+          >
+            Export .ics
+          </button>
+          <button aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? 'Close form' : 'Add application'}</button>
+        </div>
       </header>
 
       <ErrorNote error={error} />

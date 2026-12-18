@@ -12,7 +12,7 @@ import {
   Timer,
 } from 'lucide-react'
 import type { Dashboard } from '../api'
-import { api } from '../api'
+import { api, peekApiCache } from '../api'
 import { Bar, CountUp, Empty, ErrorNote, Panel, Radar, Ring, SkeletonBlock, Sparkline } from '../components'
 
 const ICONS: Record<string, ReactNode> = {
@@ -35,8 +35,29 @@ export default function DashboardPage({
   go: (page: string) => void
   openAnalysis: (id: string, destination?: 'Analysis' | 'Roadmap') => void
 }) {
-  const [data, setData] = useState<Dashboard | null>(null)
+  const [data, setData] = useState<Dashboard | null>(() => peekApiCache<Dashboard>('dashboard'))
   const [error, setError] = useState('')
+  const [askText, setAskText] = useState('')
+  const [askBusy, setAskBusy] = useState(false)
+  const [askError, setAskError] = useState('')
+  const [askReply, setAskReply] = useState<{ answer: string; provider: string; sources: string[]; links: { label: string; page: string }[] } | null>(null)
+
+  async function askAssistant(question: string) {
+    const q = question.trim()
+    if (q.length < 2) return
+    setAskBusy(true)
+    setAskError('')
+    try {
+      const res = await api<{ answer: string; provider: string; sources: string[]; links: { label: string; page: string }[] }>(
+        'assistant', 'POST', { question: q, analysis_id: target?.id ?? null },
+      )
+      setAskReply(res)
+    } catch (err) {
+      setAskError(err instanceof Error ? err.message : 'Assistant unavailable.')
+    } finally {
+      setAskBusy(false)
+    }
+  }
 
   useEffect(() => {
     let live = true
@@ -368,6 +389,62 @@ export default function DashboardPage({
           )}
         </Panel>
       </div>
+
+      <Panel
+        title="Placement assistant"
+        eyebrow="GROUNDED GUIDANCE"
+        actions={<span className="pill">{askReply ? (askReply.provider === 'llm' ? 'AI-assisted' : 'Rules-backed') : 'Ready'}</span>}
+      >
+        <div className="stack-sm">
+          <div className="tag-row">
+            {[
+              'What should I study today?',
+              'Which role suits me best?',
+              'Why is my readiness score low?',
+              'Which upcoming deadlines should I prioritize?',
+              'What should I practice before my interview?',
+            ].map((q) => (
+              <button
+                key={q}
+                type="button"
+                className="quiet"
+                disabled={askBusy}
+                onClick={() => { setAskText(q); void askAssistant(q) }}
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+          <form
+            className="jobs-filters-row"
+            onSubmit={(e) => { e.preventDefault(); void askAssistant(askText) }}
+          >
+            <input
+              value={askText}
+              onChange={(e) => setAskText(e.target.value)}
+              placeholder="Ask about your readiness, deadlines, projects, or study plan…"
+              aria-label="Ask placement assistant"
+            />
+            <button type="submit" disabled={askBusy || askText.trim().length < 2}>
+              {askBusy ? 'Thinking…' : 'Ask'}
+            </button>
+          </form>
+          {askError && <ErrorNote error={askError} />}
+          {askReply && (
+            <div className="stack-sm">
+              <p>{askReply.answer}</p>
+              <div className="tag-row">
+                <small className="muted">Sources: {askReply.sources.join(', ')}</small>
+                {askReply.links.map((lk) => (
+                  <button key={lk.page} type="button" className="quiet" onClick={() => go(lk.page)}>
+                    {lk.label} →
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </Panel>
     </div>
   )
 }
